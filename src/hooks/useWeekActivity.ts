@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { collection, documentId, getDocs, query, where } from "firebase/firestore";
 import { useAuth } from "@/contexts/AuthContext";
 import { getDb } from "@/lib/firebase";
-import { isPaused, noteCloudError } from "@/lib/quotaGuard";
+import { isPaused, isQuotaError, noteCloudError } from "@/lib/quotaGuard";
 import { getLocalDay } from "@/lib/streak";
 
 export interface DailyActivity {
@@ -22,7 +22,7 @@ export function lastSevenDays(now: Date = new Date()): string[] {
 /**
  * The user's last 7 days of activity: ONE bounded query (at most 7 reads,
  * at least 1), shared by every screen through React Query. Never the whole
- * history. Errors give an empty list, never a throw.
+ * history.
  */
 export async function fetchWeekActivity(uid: string): Promise<DailyActivity[]> {
   try {
@@ -46,7 +46,9 @@ export async function fetchWeekActivity(uid: string): Promise<DailyActivity[]> {
   } catch (error) {
     noteCloudError(error);
     console.warn("Could not load this week's activity; showing what is on this device.", error);
-    return [];
+    // Throw, so callers can tell "no activity" from "unknown". Screens use
+    // `data ?? []`; the outbox start-up check waits for a real answer.
+    throw error;
   }
 }
 
@@ -58,5 +60,6 @@ export function useWeekActivity() {
     queryFn: () => fetchWeekActivity(uid as string),
     enabled: !!uid && !isPaused(),
     staleTime: Infinity,
+    retry: (count, error) => !isQuotaError(error) && count < 1,
   });
 }

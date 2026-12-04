@@ -19,7 +19,7 @@ import { getDb, getFirebaseAuth } from "@/lib/firebase";
 import { toast } from "@/hooks/use-toast";
 import { getDisplayStreak, getLocalToday, parseStoredDay } from "@/lib/streak";
 import { applyItems } from "@/lib/outboxPayload";
-import { getUnsentItems, setOutboxProfile } from "@/lib/outbox";
+import { getUnsentItems, setOutboxProfile, type OutboxItem } from "@/lib/outbox";
 import { isPaused, isQuotaError, pause } from "@/lib/quotaGuard";
 import { loadProfile, saveProfile } from "@/lib/profileSnapshot";
 
@@ -68,6 +68,8 @@ interface AuthContextType {
   refreshProfile: () => Promise<void>;
   updateProfile: (updates: Partial<Pick<UserProfile, "displayName">>) => Promise<void>;
   addXp: (amount: number) => Promise<void>;
+  /** Apply completions found again at start-up (see outbox reconcileOnStart). */
+  applyCompletions: (items: OutboxItem[]) => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -330,6 +332,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const applyCompletions = useCallback((items: OutboxItem[]) => {
+    setProfile((prev) => {
+      if (!prev) return prev;
+      const next = applyItems(prev, items);
+      saveProfile(next);
+      return next;
+    });
+  }, []);
+
   const handleSignOut = useCallback(async () => {
     const auth = getFirebaseAuth();
     await firebaseSignOut(auth);
@@ -365,6 +376,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshProfile,
     updateProfile,
     addXp,
+    applyCompletions,
   };
 
   return (

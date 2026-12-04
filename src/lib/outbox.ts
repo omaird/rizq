@@ -12,7 +12,7 @@
  * Contract: docs/DATA-CONTRACT.md, "The completion write (the outbox)".
  * Pure parts: src/lib/outboxPayload.ts.
  */
-import { waitForPendingWrites, writeBatch } from "firebase/firestore";
+import { writeBatch } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
 import { defaultStore, readJson, writeJson, type KeyValueStore } from "@/lib/localStore";
 import {
@@ -189,6 +189,9 @@ export function setOutboxProfile(uid: string | null, fields: ProgressFields | nu
   currentProfile = uid && fields ? { uid, fields } : null;
 }
 
+/** Batches started by THIS page. Any other stamp is from an earlier page life. */
+const ownBatches = new Set<string>();
+
 function newBatchId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
@@ -212,6 +215,7 @@ export async function flush(uid: string): Promise<FlushResult> {
 
   const batchItems = takeBatch(pending);
   const batchId = newBatchId();
+  ownBatches.add(batchId);
   const ids = new Set(batchItems.map((i) => i.id));
   update(uid, (items) => items.map((i) => (ids.has(i.id) ? { ...i, batchId } : i)));
 
@@ -238,23 +242,40 @@ export async function flush(uid: string): Promise<FlushResult> {
 }
 
 /**
- * At start-up: items stamped in an earlier page life were handed to the SDK's
- * persistent queue. Wait for that queue (in the background; it can take until
- * the network is back) and then drop them. Never blocks new flushes.
+ * At start-up, decide what happened to items stamped in an earlier page life
+ * (the tab closed while their batch was being sent). The send may or may not
+ * have reached Firestore: a write started while a page unloads can be lost.
+ *
+ * `serverWeek` is the week query this session already made (no extra read).
+ * The SDK shows its own queued writes in query results, so a batch that is
+ * still in the SDK's queue counts as arrived. For each stamped item:
+ * - its dua is in the server's doc for its day: it arrived. Drop it.
+ * - its day is in the week but the dua is not there: it was lost. Remove the
+ *   stamp so it is sent again, and return it so the caller adds its XP back
+ *   to the profile on screen.
+ * - its day is older than the week: cannot tell; drop it (rare, accepted).
+ *
+ * XP is paid once per dua per day, so "dua in the day's list" identifies the
+ * item. Returns the items that will be sent again.
  */
-export function reconcileOnStart(uid: string): void {
-  const stamped = new Set(getItems(uid).filter((i) => i.batchId).map((i) => i.batchId));
-  if (stamped.size === 0) return;
-  waitForPendingWrites(getDb())
-    .then(() => {
-      update(uid, (items) => items.filter((i) => !i.batchId || !stamped.has(i.batchId)));
-    })
-    .catch((error) => {
-      console.warn("Waiting for earlier saves failed; they will be retried.", error);
-      update(uid, (items) =>
-        items.map((i) => (i.batchId && stamped.has(i.batchId) ? { ...i, batchId: undefined } : i)),
-      );
-    });
+export function reconcileOnStart(
+  uid: string,
+  serverWeek: Array<{ date: string; duasCompleted: Array<string | number> }>,
+  weekDays: string[],
+): OutboxItem[] {
+  const earlier = getItems(uid).filter((i) => i.batchId && !ownBatches.has(i.batchId));
+  if (earlier.length === 0) return [];
+  const server = new Map(serverWeek.map((d) => [d.date, new Set(d.duasCompleted.map(Number))]));
+  const days = new Set(weekDays);
+  const lost = earlier.filter((i) => days.has(i.date) && !server.get(i.date)?.has(i.duaId));
+  const lostIds = new Set(lost.map((i) => i.id));
+  const earlierIds = new Set(earlier.map((i) => i.id));
+  update(uid, (items) =>
+    items
+      .filter((i) => !earlierIds.has(i.id) || lostIds.has(i.id))
+      .map((i) => (lostIds.has(i.id) ? { ...i, batchId: undefined } : i)),
+  );
+  return lost.map((i) => ({ ...i, batchId: undefined }));
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();

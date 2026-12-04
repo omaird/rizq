@@ -201,9 +201,21 @@ One batch writes, for the pending items:
   so they are sent later. A `resource-exhausted` (quota) error pauses all cloud
   calls for 30 minutes. A `permission-denied` error is not retried in a loop:
   the items stay and the sync notice stays on.
-- If the app closes while a batch is in the SDK's own queue, the next start
-  waits for that queue and then drops the stamped items. If the server then
-  rejects that one batch, those completions are lost. Accepted edge.
+- **Start-up check.** If the app closed while a batch was being sent, its
+  items are still stamped at the next start. The send may have arrived, or may
+  have been lost (a write started while a page or app dies can miss the SDK's
+  own queue). After the session's week query succeeds (no extra read; the SDK
+  shows its own queued writes in query results), each such item is checked:
+  its dua is in the server's doc for its day → it arrived, drop it; its day is
+  in the week but the dua is missing → it was lost, remove the stamp so it is
+  sent again (and add its XP back on screen); its day is older than the week →
+  drop it. If the week query failed or the cloud is paused, the check waits for
+  a later start; stamped items are never resent blindly. Do NOT use
+  `waitForPendingWrites` for this: it returns at once for a lost write. The
+  first batch of a session is sent after this check.
+- Accepted edge: a batch the server rejects after the app closed (it is not in
+  the week data, so it is sent again; if it was a rules refusal it stays
+  refused and the sync notice stays on).
 
 ### XP is paid once per dua per local day
 

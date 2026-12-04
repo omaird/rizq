@@ -8,7 +8,6 @@ vi.mock('firebase/firestore', async (importOriginal) => {
   return {
     ...actual,
     writeBatch: () => ({ commit }),
-    waitForPendingWrites: () => Promise.resolve(),
   };
 });
 vi.mock('@/lib/outboxPayload', async (importOriginal) => {
@@ -202,13 +201,47 @@ describe('flush', () => {
 });
 
 describe('reconcileOnStart', () => {
-  it('drops items stamped in an earlier page life once the SDK queue is done', async () => {
+  // Simulate an earlier page life: items stamped with a batch this page did not start.
+  const stampEarlier = (batchId: string) => {
+    const raw = JSON.parse(store.getItem('rizq_sync_outbox') as string);
+    raw.u1.items = raw.u1.items.map((i: OutboxItem) => ({ ...i, batchId }));
+    store.setItem('rizq_sync_outbox', JSON.stringify(raw));
+  };
+  let store = memoryStore();
+  beforeEach(() => {
+    store = memoryStore();
+    setOutboxStore(store);
+  });
+  const week = ['2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'];
+
+  it('drops an earlier item the server already has', () => {
+    enqueue('u1', 1, 10, [], local(2026, 12, 3));
+    stampEarlier('old');
+    const resend = reconcileOnStart('u1', [{ date: '2026-12-03', duasCompleted: ['1'] }], week);
+    expect(resend).toEqual([]);
+    expect(getItems('u1')).toHaveLength(0);
+  });
+
+  it('un-stamps an earlier item the server never got, and returns it', () => {
+    enqueue('u1', 4, 10, [], local(2026, 12, 3));
+    stampEarlier('old');
+    const resend = reconcileOnStart('u1', [{ date: '2026-12-03', duasCompleted: [1] }], week);
+    expect(resend.map((i) => i.duaId)).toEqual([4]);
+    expect(getUnsentItems('u1').map((i) => i.duaId)).toEqual([4]);
+  });
+
+  it('drops an earlier item older than the week (cannot tell)', () => {
+    enqueue('u1', 4, 10, [], local(2026, 11, 1));
+    stampEarlier('old');
+    expect(reconcileOnStart('u1', [], week)).toEqual([]);
+    expect(getItems('u1')).toHaveLength(0);
+  });
+
+  it('leaves batches this page started alone', async () => {
     enqueue('u1', 1, 10);
     commit.mockReturnValueOnce(new Promise(() => {})); // never settles
     void flush('u1');
-    enqueue('u1', 2, 10);
-    reconcileOnStart('u1');
-    await new Promise((r) => setTimeout(r, 0));
-    expect(getItems('u1').map((i) => i.duaId)).toEqual([2]);
+    expect(reconcileOnStart('u1', [], week)).toEqual([]);
+    expect(getItems('u1')).toHaveLength(1);
   });
 });
