@@ -23,28 +23,34 @@ export async function resetEmulatorState(page: Page): Promise<void> {
   );
 }
 
+const TEST_PASSWORD = 'e2e-Passw0rd!';
+
 /**
- * Drive the Firebase Auth emulator's Google-sign-in popup to create/sign-in as
- * a synthetic test user. Mirrors the manual flow a real user would take, so
- * `signInWithPopup(... GoogleAuthProvider)` returns a real credential and
- * `onAuthStateChanged` fires inside the app.
+ * Sign in as a synthetic test user WITHOUT the Google popup (the popup is
+ * flaky on CI runners). Creates the account in the Auth emulator over REST,
+ * then signs in through the app's own email and password form.
  *
- * Assumes the SignInPage is already on screen (popup will be opened from the
- * "Continue with Google" button).
+ * Assumes the SignInPage is already on screen.
  */
 export async function signInAsEmulatorUser(
   page: Page,
   { email, displayName }: EmulatorUser
 ): Promise<void> {
-  await runSignInPopup(page, email, displayName);
+  const res = await page.request.post(
+    `${EMULATOR_AUTH_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`,
+    {
+      data: { email, password: TEST_PASSWORD, displayName, returnSecureToken: false },
+    }
+  );
+  if (!res.ok() && !(await res.text()).includes('EMAIL_EXISTS')) {
+    throw new Error(`Emulator signUp failed: ${res.status()} ${await res.text()}`);
+  }
 
-  // Cold Vite dev server can take 10-20s to compile the HomePage chunk on the
-  // very first sign-in after a fresh boot, on top of the popup-to-parent
-  // postMessage hop. We pre-warm routes in global-setup, but lazy imports
-  // inside HomePage (framer-motion, etc.) still compile on first hit. Give
-  // the redirect a generous window so cold-start doesn't masquerade as a real
-  // failure. Retrying the popup doesn't help — Firebase Auth is mid-flight and
-  // re-clicking the Google button is a no-op while `socialLoading` is true.
+  await page.locator('input[type="email"], input[placeholder="you@example.com"]').first().fill(email);
+  await page.locator('input[type="password"]').first().fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+
+  // Cold Vite dev server can take a while to compile the HomePage chunk.
   await page.waitForURL((url) => !url.pathname.includes('signin'), {
     timeout: 60_000,
   });
@@ -53,43 +59,6 @@ export async function signInAsEmulatorUser(
   await page.evaluate(() => {
     window.localStorage.setItem('rizq_welcome_shown', 'true');
   });
-}
-
-async function runSignInPopup(
-  page: Page,
-  email: string,
-  displayName: string
-): Promise<void> {
-  await page
-    .locator('button:has-text("Continue with Google")')
-    .waitFor({ state: 'visible' });
-
-  const popupPromise = page.waitForEvent('popup');
-  await page.click('button:has-text("Continue with Google")');
-  const popup = await popupPromise;
-  await popup.waitForLoadState('domcontentloaded');
-
-  // Auth emulator may show an existing-accounts list first; click "Add new
-  // account" if present, then fall through to the form. Wait for EITHER the
-  // accounts list (with the add-account button) OR the email input to become
-  // visible — the popup chooses one of these two screens based on whether the
-  // emulator's session-local account picker has any cached entries.
-  const addAccountButton = popup.locator('#add-account-button');
-  const emailInput = popup.locator('#email-input:visible');
-  // 30s, not 5s: on a cold emulator the popup can take longer than 5s to
-  // render, and a short race skips the "Add new account" click.
-  await Promise.race([
-    addAccountButton.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => null),
-    emailInput.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => null),
-  ]);
-  if (await addAccountButton.isVisible().catch(() => false)) {
-    await addAccountButton.click();
-  }
-
-  await popup.waitForSelector('#email-input:visible');
-  await popup.fill('#email-input', email);
-  await popup.fill('#display-name-input', displayName);
-  await popup.click('#sign-in');
 }
 
 /**

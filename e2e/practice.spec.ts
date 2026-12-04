@@ -1,4 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { signInAsEmulatorUser } from './helpers/auth';
+
+// The library renders the bundled content (src/data/content.generated.json),
+// not Firestore, so the test checks the first bundled dua.
+const BUNDLED_DUA_TITLE: string = JSON.parse(
+  readFileSync('src/data/content.generated.json', 'utf8')
+).duas[0].titleEn;
 
 const EMULATOR_AUTH_URL = 'http://127.0.0.1:9099';
 const EMULATOR_FIRESTORE_URL = 'http://127.0.0.1:8080';
@@ -24,7 +32,7 @@ async function seedFirestoreDocument(
   }
 }
 
-test.describe('Library page reads from Firestore', () => {
+test.describe('Library page reads bundled content', () => {
   test.beforeEach(async ({ page }) => {
     // Reset emulator state (mirror auth.spec.ts).
     await page.request.delete(
@@ -64,39 +72,18 @@ test.describe('Library page reads from Firestore', () => {
     });
   });
 
-  test('authenticated user sees seeded dua on /library when cutover is enabled', async ({
+  test('authenticated user sees a bundled dua on /library', async ({
     page,
   }) => {
-    // Sign-in flow inlined from auth.spec.ts. We deliberately don't extract this
-    // into e2e/helpers/auth.ts because Task 3.3 (running in a parallel worktree)
-    // is creating that helper — sharing the file would conflict at merge time.
-    await page.goto('/');
-    await page.click('text=Sign In');
-
-    const popupPromise = page.waitForEvent('popup');
-    await page.click('button:has-text("Continue with Google")');
-    const popup = await popupPromise;
-    await popup.waitForLoadState('domcontentloaded');
-
-    const addAccountButton = popup.locator('#add-account-button');
-    if (
-      await addAccountButton.isVisible({ timeout: 1000 }).catch(() => false)
-    ) {
-      await addAccountButton.click();
-    }
-
-    await popup.waitForSelector('#email-input');
-    await popup.fill('#email-input', 'librarytester@example.com');
-    await popup.fill('#display-name-input', 'Library Tester');
-    await popup.click('#sign-in');
-
-    await page.waitForURL((url) => !url.pathname.includes('signin'), {
-      timeout: 10000,
+    await page.goto('/signin');
+    await signInAsEmulatorUser(page, {
+      email: 'librarytester@example.com',
+      displayName: 'Library Tester',
     });
 
     // Navigate to the library and assert the seeded dua renders.
     await page.goto('/library');
-    await expect(page.locator('text=Test Morning Dua')).toBeVisible({
+    await expect(page.getByText(BUNDLED_DUA_TITLE).first()).toBeVisible({
       timeout: 10000,
     });
   });
