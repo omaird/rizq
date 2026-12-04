@@ -57,17 +57,21 @@ struct DailyProgressEntry: TimelineEntry {
     return Double(completedCount) / Double(totalCount)
   }
 
-  static var placeholder: DailyProgressEntry {
+  /// Empty state. Shown before the app has written any data.
+  /// Never show invented numbers here: the widget must only show real progress.
+  static var empty: DailyProgressEntry {
     DailyProgressEntry(
       date: Date(),
-      completedCount: 4,
-      totalCount: 7,
-      streak: 12,
-      currentXp: 450,
-      xpToNextLevel: 600,
-      level: 5
+      completedCount: 0,
+      totalCount: 0,
+      streak: 0,
+      currentXp: 0,
+      xpToNextLevel: 100,
+      level: 1
     )
   }
+
+  static var placeholder: DailyProgressEntry { .empty }
 }
 
 // MARK: - Daily Progress Provider
@@ -93,9 +97,9 @@ struct DailyProgressProvider: TimelineProvider {
   private func createEntry() -> DailyProgressEntry {
     let data = WidgetDataManager.shared.getDailyProgressData()
 
-    // If no data has been set yet (lastUpdated is nil), use placeholder
+    // If no data has been set yet (lastUpdated is nil), show the empty state
     if data.lastUpdated == nil {
-      return .placeholder
+      return .empty
     }
 
     return DailyProgressEntry(
@@ -316,7 +320,8 @@ struct StreakEntry: TimelineEntry {
   let totalDuas: Int
 
   static var placeholder: StreakEntry {
-    StreakEntry(date: Date(), streak: 12, bestStreak: 45, totalDuas: 342)
+    // Empty state: zero, never invented numbers.
+    StreakEntry(date: Date(), streak: 0, bestStreak: 0, totalDuas: 0)
   }
 }
 
@@ -343,9 +348,9 @@ struct StreakProvider: TimelineProvider {
 
     return StreakEntry(
       date: Date(),
-      streak: data.streak > 0 ? data.streak : 12, // Use placeholder if no data
-      bestStreak: data.bestStreak > 0 ? data.bestStreak : 45,
-      totalDuas: data.totalDuasCompleted > 0 ? data.totalDuasCompleted : 342
+      streak: max(0, data.streak),
+      bestStreak: max(0, data.bestStreak),
+      totalDuas: max(0, data.totalDuasCompleted)
     )
   }
 }
@@ -404,14 +409,22 @@ struct StreakWidgetView: View {
 
       Spacer()
 
-      // Best streak indicator
-      HStack(spacing: 4) {
-        Image(systemName: "trophy.fill")
-          .font(.system(size: 10))
-          .foregroundStyle(colors.goldSoft)
-        Text("Best: \(entry.bestStreak)")
+      if entry.streak == 0 && entry.bestStreak == 0 {
+        // Empty state: no practice recorded yet
+        Text("Practice a dua to start")
           .font(.system(size: 10, weight: .medium))
           .foregroundStyle(colors.textSecondary)
+          .multilineTextAlignment(.center)
+      } else {
+        // Best streak indicator
+        HStack(spacing: 4) {
+          Image(systemName: "trophy.fill")
+            .font(.system(size: 10))
+            .foregroundStyle(colors.goldSoft)
+          Text("Best: \(entry.bestStreak)")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(colors.textSecondary)
+        }
       }
     }
     .padding(16)

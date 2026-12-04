@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Moon, Sun, RotateCcw, LogOut, Mail, User, Link2, Unlink, Loader2, Check, Settings, Sparkles, Flame, Trophy, Shield, ChevronRight } from "lucide-react";
+import { Moon, Sun, RotateCcw, LogOut, Mail, User, Link2, Unlink, Loader2, Check, Settings, Sparkles, Flame, Trophy, Shield, ChevronRight, UserX } from "lucide-react";
 import { BottomNav } from "@/components/BottomNav";
 import { GoogleAuthProvider, linkWithPopup, unlink } from "firebase/auth";
 import { collection, doc, getDocs, updateDoc, writeBatch } from "firebase/firestore";
 import { useAuth } from "@/contexts/AuthContext";
 import { getDb, getFirebaseAuth } from "@/lib/firebase";
+import { deleteAccount, RequiresRecentLoginError } from "@/lib/deleteAccount";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,6 +69,9 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const { user, profile, isAdmin, updateProfile, refreshProfile, signOut } = useAuth();
   const [isResetting, setIsResetting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showReauthDialog, setShowReauthDialog] = useState(false);
   const { toast } = useToast();
   const [name, setName] = useState(profile?.displayName || user?.name || "");
   const [isDarkMode, setIsDarkMode] = useState(() =>
@@ -310,6 +314,45 @@ export default function SettingsPage() {
       });
     } finally {
       setIsResetting(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      const result = await deleteAccount();
+      setShowDeleteDialog(false);
+      if (result === "cancelled") return;
+      toast({
+        title: "Account deleted",
+        description: "Your account and all your data were deleted.",
+      });
+      // The auth listener clears the user; go to the public page.
+      navigate("/");
+    } catch (e) {
+      setShowDeleteDialog(false);
+      if (e instanceof RequiresRecentLoginError) {
+        // Nothing was deleted. Firebase wants a fresh sign-in first.
+        setShowReauthDialog(true);
+        return;
+      }
+      toast({
+        title: "Could not delete account",
+        description: e instanceof Error ? e.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleReauthSignOut = async () => {
+    setShowReauthDialog(false);
+    try {
+      await signOut();
+    } finally {
+      navigate("/signin");
     }
   };
 
@@ -670,6 +713,74 @@ export default function SettingsPage() {
                       ) : (
                         "Reset Everything"
                       )}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+
+              {/* Delete account (also required by App Store Guideline 5.1.1(v)) */}
+              <AlertDialog
+                open={showDeleteDialog}
+                onOpenChange={(open) => {
+                  if (!isDeleting) setShowDeleteDialog(open);
+                }}
+              >
+                <AlertDialogTrigger asChild>
+                  <motion.div whileTap={{ scale: 0.98 }}>
+                    <Button
+                      variant="outline"
+                      className="w-full gap-2 h-11 rounded-btn border-destructive/30 text-destructive hover:bg-destructive/10"
+                      disabled={isDeleting}
+                    >
+                      <UserX className="h-4 w-4" />
+                      Delete Account
+                    </Button>
+                  </motion.div>
+                </AlertDialogTrigger>
+                <AlertDialogContent className="rounded-islamic">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="font-display">Delete your account?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This permanently deletes your account, your streak, your XP and your practice history. This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel className="rounded-btn" disabled={isDeleting}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={(event) => {
+                        // Keep the dialog open while the deletion runs.
+                        event.preventDefault();
+                        void handleDeleteAccount();
+                      }}
+                      disabled={isDeleting}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-btn"
+                    >
+                      {isDeleting ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Deleting…
+                        </>
+                      ) : (
+                        "Delete Account"
+                      )}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+
+              {/* Shown when Firebase needs a fresh sign-in before deletion */}
+              <AlertDialog open={showReauthDialog} onOpenChange={setShowReauthDialog}>
+                <AlertDialogContent className="rounded-islamic">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="font-display">Please sign in again</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      For your security, sign in again before you delete your account. Nothing was deleted. Sign out, sign in, then choose Delete Account again.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel className="rounded-btn">Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleReauthSignOut} className="rounded-btn">
+                      Sign Out
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

@@ -39,7 +39,7 @@ packages:
     version: "600.0.1"
   ComposableArchitecture:
     url: https://github.com/pointfreeco/swift-composable-architecture
-    version: "1.25.5"
+    version: "1.26.2"
   Dependencies:
     url: https://github.com/pointfreeco/swift-dependencies
     from: "1.0.0"
@@ -69,6 +69,12 @@ targets:
   RIZQ:
     type: application
     platform: iOS
+    # Capabilities live in RIZQ/RIZQ.entitlements (edited by hand; do not add
+    # an `entitlements:` block here or XcodeGen will overwrite that file).
+    attributes:
+      SystemCapabilities:
+        com.apple.SignInWithApple:
+          enabled: 1
     sources:
       - path: RIZQ
         excludes:
