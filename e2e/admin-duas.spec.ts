@@ -148,7 +148,7 @@ test.describe("Admin Duas — Firestore write path (cutover)", () => {
     // those terminal states before asserting the admin heading is absent.
     const accessDenied = page.getByText(/permission|access denied|don't have/i);
     const onHome = page.getByText(/good (morning|afternoon|evening)/i);
-    await expect(accessDenied.or(onHome)).toBeVisible({ timeout: 15000 });
+    await expect(accessDenied.or(onHome).first()).toBeVisible({ timeout: 15000 });
 
     await expect(
       page.getByRole("heading", { name: /duas manager/i }),
@@ -191,7 +191,7 @@ test.describe("Admin Duas — Firestore write path (cutover)", () => {
       /permission|access denied|don't have/i,
     );
     const onHome = newPage.getByText(/good (morning|afternoon|evening)/i);
-    await expect(accessDenied.or(onHome)).toBeVisible({ timeout: 15000 });
+    await expect(accessDenied.or(onHome).first()).toBeVisible({ timeout: 15000 });
 
     await expect(
       newPage.getByRole("heading", { name: /duas manager/i }),
