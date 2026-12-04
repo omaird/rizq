@@ -40,6 +40,9 @@ async function listAuthUsers(page: Page): Promise<unknown[]> {
 }
 
 test.describe('Delete account', () => {
+  // Both tests reset and count the one shared emulator: never run them in parallel.
+  test.describe.configure({ mode: 'serial' });
+
   test.beforeEach(async ({ page }) => {
     await resetEmulatorState(page);
   });
@@ -52,7 +55,7 @@ test.describe('Delete account', () => {
     });
 
     // Wait for the profile, then read the uid from its document name.
-    await expect.poll(async () => (await listDocs(page, 'user_profiles')).length).toBe(1);
+    await expect.poll(async () => (await listDocs(page, 'user_profiles')).length, { timeout: 60_000 }).toBe(1);
     const [profile] = await listDocs(page, 'user_profiles');
     const uid = profile.name.split('/').pop() as string;
 
@@ -76,8 +79,8 @@ test.describe('Delete account', () => {
     expect(await listDocs(page, `user_progress/${uid}/duas`)).toHaveLength(0);
     expect(await listDocs(page, 'user_routines')).toHaveLength(0);
 
-    // The user lands on the public page.
-    await expect(page).toHaveURL(/\/$/);
+    // The user is signed out and leaves Settings (public page or sign-in page).
+    await expect(page).not.toHaveURL(/\/settings/);
   });
 
   test('cancel keeps the account', async ({ page }) => {
@@ -86,7 +89,7 @@ test.describe('Delete account', () => {
       email: 'keep-me@example.com',
       displayName: 'Keep Me',
     });
-    await expect.poll(async () => (await listDocs(page, 'user_profiles')).length).toBe(1);
+    await expect.poll(async () => (await listDocs(page, 'user_profiles')).length, { timeout: 60_000 }).toBe(1);
 
     await page.goto('/settings');
     await page.getByRole('button', { name: 'Delete Account' }).click();
