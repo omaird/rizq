@@ -109,7 +109,7 @@ razzaq-app/
 │   │   └── AuthContext.tsx  # Auth + profile state
 │   ├── lib/
 │   │   ├── firebase.ts      # Firebase Web SDK init (Auth + Firestore)
-│   │   └── firestore-mappers.ts # Document ↔ frontend type mappers
+│   │   └── utils.ts         # cn() utility
 │   └── types/               # TypeScript definitions
 ├── RIZQ-iOS/                # Native iOS app (Swift/TCA)
 └── README.md

@@ -53,6 +53,7 @@ const sections: LegalSection[] = [
         <p>The app saves some items on your device, in browser storage:</p>
         <ul>
           <li>The journeys you chose and your custom habits.</li>
+          <li>Which habits you ticked off on each day.</li>
           <li>Your light or dark theme.</li>
           <li>Which sign-in method you used last.</li>
           <li>A flag that says you saw the welcome message.</li>
@@ -83,7 +84,10 @@ const sections: LegalSection[] = [
       <ul>
         <li>You can see your own data.</li>
         <li>Other users cannot see your profile or your activity.</li>
-        <li>App administrators can see profiles and activity. They use this to run the app.</li>
+        <li>
+          App administrators can see activity, and can see, change or delete profiles. They use
+          this to run the app.
+        </li>
         <li>Google processes the data as our service provider.</li>
       </ul>
     ),
