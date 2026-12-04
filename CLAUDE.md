@@ -32,8 +32,8 @@ RIZQ is a gamified Islamic dua (supplication) practice and habit-tracking app. U
 | Animations | Framer Motion | Rich micro-interactions |
 | State (Server) | TanStack React Query v5 | Data fetching and caching |
 | State (Client) | React Context + localStorage | Auth state, habit completions |
-| Database | Neon PostgreSQL (serverless) | Direct browser queries via `@neondatabase/serverless` |
-| Auth | Better Auth + Neon Auth | OAuth providers (Google, GitHub) |
+| Database | Firebase Firestore | Web SDK, offline cache; same project as iOS |
+| Auth | Firebase Authentication | Google, GitHub, email and password |
 | Testing | Playwright | E2E tests |
 
 ### iOS App
@@ -51,16 +51,14 @@ RIZQ is a gamified Islamic dua (supplication) practice and habit-tracking app. U
 
 ### Database Strategy
 
+Web and iOS use one Firebase project (`rizq-app-c6468`). There is no Neon or PostgreSQL code in this repo.
+
 **Content Data (duas, journeys, categories):**
-- **Web**: Neon PostgreSQL (legacy, still operational)
-- **iOS**: Firebase Firestore exclusively (fully migrated January 2026)
-- **Seeding**: `scripts/seed-firestore.cjs` syncs content to Firestore
+- **Web and iOS**: Firebase Firestore, read-only for clients
+- **Seeding**: `scripts/seed-firestore.cjs` is the one source of content truth. It syncs content to Firestore.
 
 **User Data (profiles, activity, progress):**
-- **Web**: Neon PostgreSQL `user_profiles`, `user_activity` tables
-- **iOS**: Firebase Firestore `user_profiles`, `user_activity` collections
-
-> **Migration Note (May 2026)**: The iOS app uses Firebase Firestore exclusively. Neon-related code was deprecated in January 2026 and fully removed in May 2026.
+- **Web and iOS**: Firebase Firestore `user_profiles`, `user_activity`, `user_progress` collections
 
 ## Project Structure
 
@@ -97,7 +95,9 @@ src/
 │   ├── JourneyDetailPage.tsx # Single journey view
 │   ├── SettingsPage.tsx     # Profile, linked accounts
 │   ├── SignInPage.tsx       # Social + email login
-│   └── SignUpPage.tsx       # Registration
+│   ├── SignUpPage.tsx       # Registration
+│   ├── PrivacyPage.tsx      # Public /privacy (draft text, owner must review)
+│   └── TermsPage.tsx        # Public /terms (draft text, owner must review)
 ├── hooks/
 │   ├── admin/               # Admin-specific hooks
 │   │   ├── useAdminDuas.ts      # CRUD operations for duas
@@ -109,12 +109,11 @@ src/
 │   ├── useJourneys.ts       # Fetch journeys and journey duas
 │   ├── useUserHabits.ts     # Habit state (localStorage + journeys)
 │   ├── useUserData.ts       # Legacy localStorage profile hooks
-│   └── useActivity.ts       # Daily activity tracking (localStorage)
+│   └── useActivity.ts       # Daily activity + per-dua progress (Firestore)
 ├── contexts/
 │   └── AuthContext.tsx      # Auth state, profile, XP, streak management
 ├── lib/
-│   ├── db.ts                # Neon SQL client + DB types
-│   ├── auth-client.ts       # Better Auth client + social helpers
+│   ├── firebase.ts          # Firebase Web SDK init (Auth + Firestore, emulators)
 │   └── utils.ts             # cn() utility
 ├── types/
 │   ├── admin.ts             # Admin CRUD types (AdminDua, AdminJourney, etc.)
@@ -156,7 +155,7 @@ RIZQ-iOS/
 │   ├── Models/                      # Domain models (Dua, Journey, User, Achievement, IslamicQuote, MotivationState)
 │   ├── Design/                      # Colors, Typography, Spacing
 │   └── Services/
-│       ├── API/                     # Legacy Neon API client (deprecated)
+│       ├── API/                     # SampleData.swift (preview and fallback data)
 │       ├── Auth/                    # FirebaseAuthService
 │       ├── Firebase/                # FirestoreContentService, FirebaseUserService
 │       └── Persistence/             # HabitStorage, CacheService
@@ -177,8 +176,8 @@ RIZQ-iOS/
 | Components | PascalCase | `DuaCard.tsx` |
 | Hooks | camelCase with `use` | `useDuas.ts` |
 | Types | PascalCase interfaces | `interface Dua` |
-| DB Tables | snake_case plural | `user_profiles` |
-| DB Columns | snake_case | `created_at` |
+| Firestore collections | snake_case plural | `user_profiles` |
+| Firestore fields | camelCase | `createdAt` |
 | Constants | UPPER_SNAKE | `HABITS_KEY` |
 | localStorage keys | snake_case with prefix | `rizq_user_habits` |
 
@@ -209,19 +208,19 @@ export function MyComponent({ prop }: MyComponentProps) {
 
 ```typescript
 import { useQuery } from '@tanstack/react-query';
-import { getSql } from '@/lib/db';
+import { collection, getDocs, orderBy, query } from 'firebase/firestore';
+import { getDb } from '@/lib/firebase';
 
-interface DbRow {
-  id: number;
-  title_en: string;
-  // DB columns in snake_case
+// Firestore document shape (camelCase, every field optional)
+interface FsMyDoc {
+  id?: number;
+  titleEn?: string;
 }
 
-function mapDbToFrontend(row: DbRow): FrontendType {
+function mapFsToFrontend(docId: string, data: FsMyDoc): FrontendType {
   return {
-    id: row.id,
-    title: row.title_en,
-    // Map snake_case → camelCase
+    id: String(typeof data.id === 'number' ? data.id : Number(docId)),
+    title: data.titleEn ?? '',
   };
 }
 
@@ -229,60 +228,29 @@ export function useMyData() {
   return useQuery({
     queryKey: ['my-data'],
     queryFn: async () => {
-      const sql = getSql();
-      const result = await sql`SELECT * FROM my_table`;
-      return (result as DbRow[]).map(mapDbToFrontend);
+      const snap = await getDocs(query(collection(getDb(), 'my_collection'), orderBy('id')));
+      return snap.docs.map((d) => mapFsToFrontend(d.id, d.data() as FsMyDoc));
     },
   });
 }
 ```
 
-### Database Query Patterns
+### Firestore Write Patterns
 
 ```typescript
-// Template literal with auto-parameterization (safe from SQL injection)
-const result = await sql`
-  SELECT * FROM duas
-  WHERE category_id = ${categoryId}
-`;
+import { arrayUnion, doc, increment, setDoc } from 'firebase/firestore';
 
-// UPSERT pattern for user data
-await sql`
-  INSERT INTO user_activity (user_id, date, xp_earned)
-  VALUES (${userId}::uuid, ${date}::date, ${xp})
-  ON CONFLICT (user_id, date)
-  DO UPDATE SET xp_earned = user_activity.xp_earned + ${xp}
-`;
-
-// Array parameter pattern
-const result = await sql`
-  SELECT * FROM journeys
-  WHERE id = ANY(${journeyIds}::int[])
-`;
-
-// UUID casting (required for user_id from auth)
-WHERE user_id = ${userId}::uuid
+// Merge-write for user data (see src/hooks/useActivity.ts)
+await setDoc(
+  doc(getDb(), 'user_activity', userId, 'dates', date),
+  { duasCompleted: arrayUnion(duaId), xpEarned: increment(xp) },
+  { merge: true }
+);
 ```
 
 ## Database Schema
 
-### Neon PostgreSQL Tables (Web App)
-
-| Table | Purpose | Key Columns |
-|-------|---------|-------------|
-| `categories` | Dua categories | `id`, `name`, `slug`, `description` |
-| `collections` | Content tiers | `id`, `name`, `slug`, `is_premium` |
-| `duas` | Main dua content | `id`, `category_id`, `collection_id`, `title_en`, `arabic_text`, `transliteration`, `translation_en`, `source`, `repetitions`, `best_time`, `difficulty`, `rizq_benefit`, `context`, `prophetic_context`, `xp_value` |
-| `journeys` | Themed dua collections | `id`, `name`, `slug`, `description`, `emoji`, `estimated_minutes`, `daily_xp`, `is_premium`, `is_featured`, `sort_order` |
-| `journey_duas` | Journey-dua mapping | `journey_id`, `dua_id`, `time_slot`, `sort_order` |
-| `user_profiles` | User stats | `user_id` (uuid), `display_name`, `streak`, `total_xp`, `level`, `last_active_date`, `is_admin` |
-| `user_activity` | Daily tracking | `user_id`, `date`, `duas_completed[]`, `xp_earned` |
-| `user_progress` | Per-dua progress | `user_id`, `dua_id`, `completed_count`, `last_completed` |
-
-### Auth Tables (neon_auth schema)
-Managed by Neon Auth. Key table: `neon_auth.user` with `id`, `email`, `name`, `image`.
-
-### Firebase Firestore Collections (iOS App)
+### Firebase Firestore Collections (Web and iOS)
 
 | Collection | Purpose | Key Fields |
 |------------|---------|------------|
@@ -295,7 +263,9 @@ Managed by Neon Auth. Key table: `neon_auth.user` with `id`, `email`, `name`, `i
 | `user_activity/{userId}/dates/{date}` | Daily tracking | `duasCompleted[]`, `xpEarned` |
 | `user_progress/{userId}/duas/{duaId}` | Per-dua progress | `completedCount`, `lastCompleted` |
 
-**Firestore Field Naming**: Uses camelCase (not snake_case like Neon).
+**Firestore Field Naming**: Uses camelCase.
+
+**Content trust fields on `duas`**: `sourceReference` (a list of `{ book, number }`, or `null` when `source` gives no exact number) and `reviewStatus` (`"unreviewed"` or `"reviewed"`). Never guess a hadith number. A journey's `dailyXp` must equal the sum of `xpValue` of its duas.
 
 ### Firestore Security Rules
 
@@ -455,8 +425,7 @@ const itemVariants = {
 | Purpose | File |
 |---------|------|
 | Router + Providers | `src/App.tsx` |
-| Database Client | `src/lib/db.ts` |
-| Auth Client | `src/lib/auth-client.ts` |
+| Firebase Client (Auth + Firestore) | `src/lib/firebase.ts` |
 | Auth Context | `src/contexts/AuthContext.tsx` |
 | Dua Types | `src/types/dua.ts` |
 | Habit Types | `src/types/habit.ts` |
@@ -567,10 +536,10 @@ import { Sun, Clock, Moon } from "lucide-react";
 ## State Management
 
 ### Auth State (AuthContext)
-- `user`: Auth user from Better Auth (id, email, name, image)
-- `profile`: User profile from DB (streak, totalXp, level)
-- `addXp(amount)`: Updates XP, level, streak, last_active_date
-- `refreshProfile()`: Re-fetches profile from DB
+- `user`: Auth user from Firebase Authentication (id, email, name, image)
+- `profile`: User profile from Firestore `user_profiles/{uid}` (streak, totalXp, level)
+- `addXp(amount)`: Updates XP, level, streak, lastActiveDate
+- `refreshProfile()`: Re-fetches profile from Firestore
 
 ### Habit State (useUserHabits)
 localStorage-based with React Query integration:
@@ -728,16 +697,16 @@ const calculateLevel = (xp: number): number => {
 ### Web App (.env)
 
 ```bash
-# Neon PostgreSQL (for web content + user data)
-VITE_DATABASE_URL=postgresql://...     # Neon connection string
-
-# Neon Auth (for web authentication)
-VITE_AUTH_URL=https://...              # Neon Auth endpoint
-
-# Firebase (optional, for future web migration)
+# Firebase (required). Get the values from Firebase Console > Project Settings > General > Web app.
 VITE_FIREBASE_API_KEY=...
 VITE_FIREBASE_AUTH_DOMAIN=...
-VITE_FIREBASE_PROJECT_ID=...
+VITE_FIREBASE_PROJECT_ID=rizq-app-c6468
+VITE_FIREBASE_STORAGE_BUCKET=...
+VITE_FIREBASE_MESSAGING_SENDER_ID=...
+VITE_FIREBASE_APP_ID=...
+
+# "true" points the web app at the Firebase emulators (used by e2e tests)
+VITE_USE_FIREBASE_EMULATORS=false
 ```
 
 ### iOS App
@@ -926,7 +895,7 @@ cd RIZQ-iOS && xcodebuild -scheme RIZQ \
 - Don't forget `pb-24` on pages (nav bar clearance)
 - Don't use `any` types without proper mapping functions
 - Don't commit console.log statements
-- Don't query neon_auth tables directly (except for profile picture sync)
+- Don't add premium, paywall or invented user-number claims to user-facing UI (the product is free forever)
 - Don't store passwords or sensitive data in localStorage
 
 ### iOS App
@@ -947,9 +916,8 @@ cd RIZQ-iOS && xcodebuild -scheme RIZQ \
 ### Web App
 - Use Framer Motion for all animations
 - Use `cn()` for conditional class merging
-- Map DB snake_case to frontend camelCase with explicit functions
-- Use `::uuid` casting for user IDs in SQL
-- Use template literals for SQL (auto-parameterized)
+- Map Firestore documents to frontend types with explicit mapper functions
+- Use `getDb()` and `getFirebaseAuth()` from `@/lib/firebase` (never init Firebase in a component)
 - Provide prophetic context for duas when available
 - Test on mobile viewport (app is mobile-first)
 

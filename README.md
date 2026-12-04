@@ -40,17 +40,17 @@ VITE_USE_FIREBASE_EMULATORS=false
 npm run dev
 ```
 
-App runs at http://localhost:5173
+App runs at http://localhost:8081
 
 ### 4. Open the App
 
-Navigate to **http://localhost:5173** in your browser. Sign in with Google or GitHub and start your dua practice journey!
+Navigate to **http://localhost:8081** in your browser. Sign in with Google or GitHub and start your dua practice journey!
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                     React + Vite (5173)                     │
+│                     React + Vite (8081)                     │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐    │
 │  │ Journeys │  │  Adkhar  │  │ Practice │  │  Admin   │    │
 │  └──────────┘  └──────────┘  └──────────┘  └──────────┘    │
@@ -123,18 +123,20 @@ razzaq-app/
 - **Quick Practice** — Bottom sheet for rapid dua practice without leaving current page
 - **Gamification** — XP, levels, streaks, and celebratory animations
 - **Admin Panel** — Full CRUD management for duas, journeys, categories, and users
-- **Social Auth** — Sign in with Google or GitHub via Firebase
+- **Auth** — Sign in with Google, GitHub, or email and password via Firebase
 - **Mobile-First** — Responsive design optimized for mobile devices
 
 ## Database Schema
 
-| Table | Purpose |
+Firestore collections:
+
+| Collection | Purpose |
 |-------|---------|
 | `duas` | Main dua content (Arabic, transliteration, translation, source) |
 | `journeys` | Themed dua collections with XP rewards |
 | `journey_duas` | Journey-dua mapping with time slots |
 | `categories` | Dua categories (morning, evening, rizq, gratitude) |
-| `collections` | Content tiers (free, premium) |
+| `collections` | Content groups (all content is free) |
 | `user_profiles` | User stats (streak, XP, level) |
 | `user_activity` | Daily tracking and completions |
 
