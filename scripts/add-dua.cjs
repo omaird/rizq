@@ -38,6 +38,7 @@ if (!admin.apps.length) {
 }
 
 const db = admin.firestore();
+const bumpContentVersion = require('./lib/bump-content-version.cjs');
 
 // Validation functions
 function hasArabicText(text) {
@@ -161,6 +162,8 @@ async function addDua(dua) {
   // Add to Firestore
   const docRef = db.collection('duas').doc(String(dua.id));
   await docRef.set(docData);
+  // Clients refetch content only when meta/content.version rises.
+  await bumpContentVersion(db);
 
   return docRef.id;
 }

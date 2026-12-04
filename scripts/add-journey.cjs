@@ -33,6 +33,7 @@ if (!admin.apps.length) {
 }
 
 const db = admin.firestore();
+const bumpContentVersion = require('./lib/bump-content-version.cjs');
 
 function validateJourney(journey) {
   const errors = [];
@@ -171,6 +172,8 @@ async function addJourney(data) {
 
   // Commit batch
   await batch.commit();
+  // Clients refetch content only when meta/content.version rises.
+  await bumpContentVersion(db);
 
   return {
     journeyId: journey.id,

@@ -28,6 +28,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
+import { clearOutbox } from "@/lib/outbox";
+import { clearProfile } from "@/lib/profileSnapshot";
+import { weekActivityKey } from "@/hooks/useWeekActivity";
 
 // Account type derived from Firebase Auth provider data
 interface LinkedAccount {
@@ -67,7 +71,8 @@ const itemVariants = {
 
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { user, profile, isAdmin, updateProfile, refreshProfile, signOut } = useAuth();
+  const { user, profile, isAdmin, currentStreak, updateProfile, refreshProfile, signOut } = useAuth();
+  const queryClient = useQueryClient();
   const [isResetting, setIsResetting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -300,6 +305,11 @@ export default function SettingsPage() {
         await batch.commit();
       }
 
+      // Only now that the reset reached Firestore: drop completions not sent
+      // yet (so no batch adds old XP back) and the device copy of the profile.
+      clearOutbox(user.id);
+      clearProfile();
+      queryClient.setQueryData(weekActivityKey(user.id), []);
       await refreshProfile();
       toast({
         title: "Progress reset",
@@ -474,7 +484,7 @@ export default function SettingsPage() {
                     whileHover={{ scale: 1.02 }}
                   >
                     <Flame className="h-4 w-4 text-teal mx-auto mb-1" />
-                    <p className="text-xl font-bold text-foreground font-mono">{profile?.streak ?? 0}</p>
+                    <p className="text-xl font-bold text-foreground font-mono">{currentStreak}</p>
                     <p className="text-[10px] text-muted-foreground uppercase">Streak</p>
                   </motion.div>
                 </div>

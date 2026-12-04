@@ -66,6 +66,9 @@ struct HomeFeature {
   struct State: Equatable {
     // User ID for fetching data (set by parent feature)
     var userId: String?
+    /// The user whose cloud state was loaded this session. `.onAppear` loads
+    /// only when this differs from `userId`; `.refreshData` always loads.
+    var cloudLoadedForUserId: String?
 
     // Auth user data (from Firebase Auth - name and photo from Google)
     var authUserName: String?
@@ -191,6 +194,10 @@ struct HomeFeature {
   enum Action: Equatable {
     case onAppear
     case refreshData
+    /// The session load result (server, or the device copy when offline).
+    case userStateLoaded(UserStateSnapshot)
+    /// A completion made on Adkhar or Practice (forwarded by AppFeature).
+    case completionRecorded(CompletionResult)
     /// Parent-pushed master content. Stored locally and used to recompute the
     /// total habit count whenever it (or user-data) updates.
     case contentUpdated(duas: [Dua], journeyDuas: [JourneyDua])
@@ -240,42 +247,58 @@ struct HomeFeature {
           // No user ID yet, wait for it to be set.
           return .none
         }
+        // Tab returns send `.onAppear` every time. Load the cloud state once
+        // per session per user; pull to refresh (`.refreshData`) forces it.
+        if case .onAppear = action, state.cloudLoadedForUserId == userId {
+          return .none
+        }
+        state.cloudLoadedForUserId = userId
         state.isLoading = true
         state.loadError = nil
 
         return .run { [userId] send in
           do {
-            // Profile (create if missing).
-            if let profile = try await userClient.fetchUserProfile(userId) {
-              await send(.profileLoaded(profile))
-            } else {
-              let newProfile = try await userClient.createUserProfile(userId, nil)
-              await send(.profileLoaded(newProfile))
-            }
-
-            // Today's activity + week calendar.
-            let activity = try await userClient.fetchUserActivity(userId, Date())
-            await send(.activityLoaded(activity))
-
-            let weekActivities = try await userClient.fetchWeekActivities(userId)
-            await send(.weekActivitiesLoaded(weekActivities))
-
-            // Habit total no longer computed here — flows in via
-            // .habitsCountUpdated forwarded from AdkharFeature by AppFeature.
-            // The .activityLoaded handler above merges the existing total with
-            // the new completion/xp values when activity arrives.
+            // Profile (1 read, created if missing) + the week (one query);
+            // today's activity is taken from the week.
+            let snapshot = try await userClient.loadUserState(userId)
+            await send(.userStateLoaded(snapshot))
           } catch {
             await send(.profileLoadFailed(error.localizedDescription))
           }
         }
 
+      case let .userStateLoaded(snapshot):
+        let today = snapshot.todayActivity(now: now, calendar: calendar)
+        return .concatenate(
+          .send(.profileLoaded(snapshot.profile)),
+          .send(.weekActivitiesLoaded(snapshot.week)),
+          .send(.activityLoaded(today))
+        )
+
+      case let .completionRecorded(result):
+        guard result.xpAwarded > 0 else { return .none }
+        // Add the completion to today's activity and the week, then show the
+        // new profile (XP, level, streak).
+        let todayString = StreakRule.dayString(from: now, calendar: calendar)
+        let item = OutboxItem(
+          date: result.date,
+          duaId: result.duaId,
+          xp: result.xpAwarded,
+          at: Int64(now.timeIntervalSince1970 * 1000)
+        )
+        let week = OutboxMath.overlay([item], on: state.weekActivities, userId: state.userId ?? "", calendar: calendar)
+        let today = week.first { StreakRule.dayString(from: $0.date, calendar: calendar) == todayString }
+        return .concatenate(
+          .send(.weekActivitiesLoaded(week)),
+          .send(.activityLoaded(today)),
+          .send(.profileLoaded(result.profile))
+        )
+
       case let .contentUpdated(duas, journeyDuas):
+        // Content only feeds local computations; it never triggers a cloud load.
         state.availableDuas = duas
         state.availableJourneyDuas = journeyDuas
-        // If the user is already signed in, recompute the habit total now that
-        // content has changed. Otherwise wait for the user-id-set path to
-        // trigger the first load.
-        return state.userId != nil ? .send(.refreshData) : .none
+        return .none
 
       case .setUserId(let userId):
         state.userId = userId
@@ -286,6 +309,7 @@ struct HomeFeature {
         return .none
 
       case .setAuthUser(let id, let name, let imageURL):
+        if state.userId != id { state.cloudLoadedForUserId = nil }
         state.userId = id
         state.authUserName = name
         if let urlString = imageURL, let url = URL(string: urlString) {
@@ -327,6 +351,8 @@ struct HomeFeature {
       case .profileLoadFailed(let error):
         state.isLoading = false
         state.loadError = error
+        // Nothing loaded and no device copy: let the next appearance retry.
+        state.cloudLoadedForUserId = nil
         return .none
 
       case .activityLoaded(let activity):

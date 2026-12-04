@@ -113,6 +113,10 @@ struct PracticeView: View {
           .padding(.top, -RIZQSpacing.md)
       }
 
+      if let saveError = store.saveError {
+        SaveErrorNotice(message: saveError)
+      }
+
       // Action Buttons
       actionButtons
 

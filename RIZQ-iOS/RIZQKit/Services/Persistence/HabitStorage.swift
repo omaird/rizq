@@ -46,6 +46,11 @@ public actor HabitStorage: HabitStorageProtocol {
   private let defaults: UserDefaultsService
   private let storageKey: StorageKey = .userHabits
 
+  /// Called after the routine (journeys or custom habits) changes through one
+  /// of this actor's routine methods. Not called for completions, for
+  /// `clearAllData`, or for `replaceRoutine`. Set by `RoutineSync`.
+  private var routineObserver: (@Sendable (_ activeJourneyIds: [Int], _ customHabits: [CustomHabit]) async -> Void)?
+
   private let dateFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd"
@@ -99,6 +104,30 @@ public actor HabitStorage: HabitStorageProtocol {
     try await defaults.set(storage, forKey: storageKey)
   }
 
+  // MARK: - Routine Sync Hook
+
+  public func setRoutineObserver(
+    _ observer: (@Sendable (_ activeJourneyIds: [Int], _ customHabits: [CustomHabit]) async -> Void)?
+  ) {
+    routineObserver = observer
+  }
+
+  /// Replace the routine with one read from the server (or a user's cache).
+  /// Completions are kept. Does not notify the observer.
+  public func replaceRoutine(activeJourneyIds: [Int], customHabits: [CustomHabit]) async throws {
+    var storage = try await loadStorage()
+    storage.activeJourneyIds = activeJourneyIds
+    storage.customHabits = customHabits
+    try await saveStorage(storage)
+  }
+
+  /// Save, then tell the observer when the routine part actually changed.
+  private func saveRoutineChange(from before: UserHabitsStorage, to after: UserHabitsStorage) async throws {
+    try await saveStorage(after)
+    guard before.activeJourneyIds != after.activeJourneyIds || before.customHabits != after.customHabits else { return }
+    await routineObserver?(after.activeJourneyIds, after.customHabits)
+  }
+
   // MARK: - Journey Management
 
   public func getActiveJourneyIds() async throws -> [Int] {
@@ -106,22 +135,25 @@ public actor HabitStorage: HabitStorageProtocol {
   }
 
   public func setActiveJourneyIds(_ ids: [Int]) async throws {
-    var storage = try await loadStorage()
+    let before = try await loadStorage()
+    var storage = before
     storage.activeJourneyIds = ids
-    try await saveStorage(storage)
+    try await saveRoutineChange(from: before, to: storage)
   }
 
   public func addJourney(_ journeyId: Int) async throws {
-    var storage = try await loadStorage()
+    let before = try await loadStorage()
+    var storage = before
     guard !storage.activeJourneyIds.contains(journeyId) else { return }
     storage.activeJourneyIds.append(journeyId)
-    try await saveStorage(storage)
+    try await saveRoutineChange(from: before, to: storage)
   }
 
   public func removeJourney(_ journeyId: Int) async throws {
-    var storage = try await loadStorage()
+    let before = try await loadStorage()
+    var storage = before
     storage.activeJourneyIds.removeAll { $0 == journeyId }
-    try await saveStorage(storage)
+    try await saveRoutineChange(from: before, to: storage)
   }
 
   public func isJourneyActive(_ journeyId: Int) async throws -> Bool {
@@ -135,17 +167,24 @@ public actor HabitStorage: HabitStorageProtocol {
   }
 
   public func addCustomHabit(_ habit: CustomHabit) async throws {
-    var storage = try await loadStorage()
-    // Prevent duplicates
-    guard !storage.customHabits.contains(where: { $0.id == habit.id }) else { return }
-    storage.customHabits.append(habit)
-    try await saveStorage(storage)
+    let before = try await loadStorage()
+    var storage = before
+    // Prevent duplicates (same ID, or the same dua in the same time slot)
+    guard !storage.customHabits.contains(where: {
+      $0.id == habit.id || ($0.duaId == habit.duaId && $0.timeSlot == habit.timeSlot)
+    }) else { return }
+    let next = (storage.customHabits.map(\.sortOrder).max() ?? -1) + 1
+    storage.customHabits.append(
+      CustomHabit(id: habit.id, duaId: habit.duaId, timeSlot: habit.timeSlot, addedAt: habit.addedAt, sortOrder: next)
+    )
+    try await saveRoutineChange(from: before, to: storage)
   }
 
   public func removeCustomHabit(_ habitId: String) async throws {
-    var storage = try await loadStorage()
+    let before = try await loadStorage()
+    var storage = before
     storage.customHabits.removeAll { $0.id == habitId }
-    try await saveStorage(storage)
+    try await saveRoutineChange(from: before, to: storage)
   }
 
   // MARK: - Completions
