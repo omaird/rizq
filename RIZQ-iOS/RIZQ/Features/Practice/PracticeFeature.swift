@@ -25,6 +25,9 @@ struct PracticeFeature {
     var isSavingCompletion: Bool = false
     var xpEarned: Int = 0
 
+    // By Heart proof hook (debug builds, dua 3 only): see Practice/ByHeart/.
+    var byHeart: ByHeartFeature.State?
+
     // Computed properties
     var progress: Double {
       guard targetCount > 0 else { return 0 }
@@ -79,6 +82,7 @@ struct PracticeFeature {
     case toggleTransliteration
     case navigateBack
     case navigateToNext
+    case byHeart(ByHeartFeature.Action) // By Heart proof hook
 
     // Delegate action for parent to listen to
     case delegate(Delegate)
@@ -99,7 +103,9 @@ struct PracticeFeature {
       switch action {
       case .onAppear:
         // Pre-warm audio so the first counter tap has no decode latency.
-        return .run { [sound] _ in sound.prepare() }
+        // By Heart proof hook: attach when the dua was set without setDua.
+        let byHeartEffect: Effect<Action> = state.byHeart == nil ? state.attachByHeartProofIfNeeded() : .none
+        return .merge(.run { [sound] _ in sound.prepare() }, byHeartEffect)
 
       case .setDua(let dua):
         state.dua = dua
@@ -109,11 +115,14 @@ struct PracticeFeature {
         state.showCelebration = false
         state.selectedTab = .practice
         state.xpEarned = 0
-        return .none
+        return state.attachByHeartProofIfNeeded() // By Heart proof hook
 
       case .setUserId(let userId):
         state.userId = userId
-        return .none
+        // By Heart proof hook: reload the device record for this user.
+        guard state.byHeart != nil else { return .none }
+        state.byHeart?.userId = userId
+        return .send(.byHeart(.load))
 
       case .incrementCounter:
         guard state.canTap else { return .none }
@@ -241,8 +250,12 @@ struct PracticeFeature {
       case .delegate:
         // Delegate actions are handled by parent feature
         return .none
+
+      case .byHeart:
+        return .none
       }
     }
+    .ifLet(\.byHeart, action: \.byHeart) { ByHeartFeature() } // By Heart proof hook
   }
 }
 
