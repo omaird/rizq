@@ -110,6 +110,10 @@ final class RoutineSyncTests: XCTestCase {
     try await storage.addJourney(4)
     _ = try await storage.completeHabit("4", xpEarned: 10)
 
+    // The push runs in the background; wait for it.
+    for _ in 0..<100 where await server.writes.count == before {
+      try await Task.sleep(for: .milliseconds(10))
+    }
     let writes = await server.writes
     XCTAssertEqual(writes.count, before + 1)
     XCTAssertEqual(writes.last?.activeJourneyIds, [4])
@@ -131,6 +135,27 @@ final class RoutineSyncTests: XCTestCase {
 
     let writes = await server.writes
     XCTAssertTrue(writes.isEmpty)
+  }
+
+  /// A write that never returns (offline) does not block the routine change.
+  func testOfflineWriteDoesNotBlockTheChange() async throws {
+    let sync = RoutineSync(
+      storage: storage,
+      remote: .init(
+        // A server doc exists, so start makes no write.
+        read: { _ in Routine(activeJourneyIds: [1]) },
+        // Offline: setData would not resume for a long time.
+        write: { _, _ in try await Task.sleep(for: .seconds(3600)) }
+      ),
+      defaults: defaults,
+      isPaused: { false }
+    )
+    _ = await sync.start(userId: "a")
+
+    try await storage.addJourney(4)  // must return without waiting for the write
+
+    let ids = try await storage.getActiveJourneyIds()
+    XCTAssertEqual(ids, [1, 4])
   }
 
   func testFirestoreShapeRoundTrips() {

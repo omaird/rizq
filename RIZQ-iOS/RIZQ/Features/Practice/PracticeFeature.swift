@@ -186,8 +186,8 @@ struct PracticeFeature {
         let xp = dua.xpValue
         state.xpEarned = xp
 
-        // Persist XP if we have a user ID
-        guard let userId = state.userId else {
+        // Persist XP if we have a user ID (set on appear; else the session's).
+        guard let userId = state.userId ?? authClient.restoreSession()?.0.id else {
           // No user ID, just trigger celebration haptics + sound
           return .run { [haptics, sound] send in
             sound.completion()

@@ -226,6 +226,12 @@ public actor RoutineSync {
     }
     saveCache(CacheEntry(routine: routine.capped, dirty: true), userId: userId)
     guard !isPaused() else { return }
+    // Not awaited: Firestore's setData resumes only on server acknowledgement
+    // (never while offline), and the caller (e.g. adding a journey) must not wait.
+    Task { await self.pushInBackground(routine, userId: userId) }
+  }
+
+  private func pushInBackground(_ routine: Routine, userId: String) async {
     do {
       try await push(routine, userId: userId)
     } catch {

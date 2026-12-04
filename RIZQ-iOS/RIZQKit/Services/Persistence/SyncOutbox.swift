@@ -409,16 +409,19 @@ public actor SyncOutbox {
 
     let pending = unsentItems(userId: userId)
     guard !pending.isEmpty else { return .nothing }
-    guard await profileProvider(userId) != nil else { return .waitingForProfile }
+    // Read the profile once, before any stamp, so nothing suspends between
+    // stamping a group and handing it to the SDK.
+    guard let profile = await profileProvider(userId) else { return .waitingForProfile }
+    let pendingNow = unsentItems(userId: userId)
+    guard !pendingNow.isEmpty else { return .nothing }
 
     var sent = 0
-    for group in OutboxMath.split(pending) {
+    for group in OutboxMath.split(pendingNow) {
       let batchId = UUID().uuidString
       batchIdsThisProcess.insert(batchId)
       let ids = Set(group.map(\.id))
       stamp(ids, batchId: batchId, userId: userId)
 
-      let profile = await profileProvider(userId)
       do {
         try await committer(userId, OutboxMath.coalesce(group), profile)
         removeStamped(batchId, userId: userId)
