@@ -201,7 +201,7 @@ export default function UsersManagerPage() {
                             <div className="flex items-center gap-3">
                               <Avatar className="h-10 w-10">
                                 <AvatarImage src={user.image || undefined} />
-                                <AvatarFallback className="bg-primary/10 text-primary">
+                                <AvatarFallback className="bg-primary/10 text-primary-ink">
                                   {getInitials(user)}
                                 </AvatarFallback>
                               </Avatar>

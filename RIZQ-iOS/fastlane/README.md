@@ -70,3 +70,14 @@ This README.md is auto-generated and will be re-generated every time [_fastlane_
 More information about _fastlane_ can be found on [fastlane.tools](https://fastlane.tools).
 
 The documentation of _fastlane_ can be found on [docs.fastlane.tools](https://docs.fastlane.tools).
+
+# Required environment variables
+
+`Appfile` and `Fastfile` read the Apple account from the environment. They are not stored in the repo.
+
+| Variable | Meaning |
+|----------|---------|
+| `RIZQ_APPLE_ID` | Apple ID email used for developer.apple.com |
+| `RIZQ_TEAM_ID` | 10-character Apple Developer Team ID |
+
+Copy `.env.example` to `fastlane/.env` or export both in your shell before running `fastlane beta` or `fastlane build`.

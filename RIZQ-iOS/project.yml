@@ -61,9 +61,6 @@ packages:
   GoogleSignIn:
     url: https://github.com/google/GoogleSignIn-iOS
     from: "8.0.0"
-  Satin:
-    url: https://github.com/Hi-Rez/Satin
-    revision: a91c469f517cef1946d5ed4dd9771df4843a30ef
 
 targets:
   RIZQ:
@@ -131,7 +128,6 @@ targets:
         product: FirebaseAppCheck
       - package: GoogleSignIn
         product: GoogleSignIn
-      - package: Satin
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rizq.app.kit

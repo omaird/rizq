@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { signInAsEmulatorUser } from './helpers/auth';
 
 const EMULATOR_AUTH_URL = 'http://127.0.0.1:9099';
 const EMULATOR_FIRESTORE_URL = 'http://127.0.0.1:8080';
@@ -14,28 +15,12 @@ test.describe('Firebase Auth flow', () => {
     );
   });
 
-  test('signing in with Google creates a user_profiles doc', async ({ page }) => {
-    await page.goto('/');
-    await page.click('text=Sign In');
-
-    const popupPromise = page.waitForEvent('popup');
-    await page.click('button:has-text("Continue with Google")');
-    const popup = await popupPromise;
-    await popup.waitForLoadState('domcontentloaded');
-
-    // Auth emulator may show an existing-accounts list first; click "Add new
-    // account" if present, then fall through to the form.
-    const addAccountButton = popup.locator('#add-account-button');
-    if (await addAccountButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await addAccountButton.click();
-    }
-
-    await popup.waitForSelector('#email-input');
-    await popup.fill('#email-input', 'newuser@example.com');
-    await popup.fill('#display-name-input', 'New User');
-    await popup.click('#sign-in');
-
-    await page.waitForURL((url) => !url.pathname.includes('signin'), { timeout: 10000 });
+  test('signing in creates a user_profiles doc', async ({ page }) => {
+    await page.goto('/signin');
+    await signInAsEmulatorUser(page, {
+      email: 'newuser@example.com',
+      displayName: 'New User',
+    });
 
     // Bearer owner bypasses security rules — necessary because rules disallow
     // listing user_profiles (only the owner can read their own doc).

@@ -48,7 +48,7 @@ export function StreakBadge({ streak, size = "md", showLabel = true }: StreakBad
         >
           <Flame
             className={cn(
-              "text-primary transition-all",
+              "text-primary-ink transition-all",
               hasStreak && "fill-primary drop-shadow-sm"
             )}
             size={config.icon}
@@ -107,7 +107,7 @@ export function XpProgressBar({
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5 text-primary" />
+            <Sparkles className="h-3.5 w-3.5 text-primary-ink" />
             <span className="font-mono tabular-nums">
               {current.toLocaleString()}
             </span>
@@ -246,7 +246,7 @@ export function XpEarnedBadge({ amount, isVisible }: XpEarnedBadgeProps) {
     <motion.div
       className={cn(
         "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full",
-        "bg-gold-soft/20 border border-gold-soft/40 text-primary font-semibold"
+        "bg-gold-soft/20 border border-gold-soft/40 text-primary-ink font-semibold"
       )}
       initial={{ opacity: 0, y: 10, scale: 0.9 }}
       animate={isVisible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.9 }}

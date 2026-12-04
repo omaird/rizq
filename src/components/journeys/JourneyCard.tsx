@@ -130,8 +130,8 @@ export function JourneyCard({ journey, isActive, onClick, index = 0 }: JourneyCa
                 <span>{estimatedMinutes} min/day</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                <span className="text-xs font-semibold text-primary font-mono">
+                <Sparkles className="h-3.5 w-3.5 text-primary-ink" />
+                <span className="text-xs font-semibold text-primary-ink font-mono">
                   {dailyXp} XP/day
                 </span>
               </div>

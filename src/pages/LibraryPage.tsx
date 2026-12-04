@@ -87,7 +87,7 @@ export default function LibraryPage() {
         <motion.header className="mb-6" variants={itemVariants}>
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-islamic bg-primary/10">
-              <BookOpen className="h-5 w-5 text-primary" />
+              <BookOpen className="h-5 w-5 text-primary-ink" />
             </div>
             <div>
               <h1 className="font-display text-2xl font-bold text-foreground">
@@ -150,7 +150,7 @@ export default function LibraryPage() {
               exit={{ opacity: 0 }}
             >
               <div className="relative">
-                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                <Loader2 className="h-10 w-10 animate-spin text-primary-ink" />
                 <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl animate-pulse" />
               </div>
               <p className="mt-4 text-sm text-muted-foreground">Loading duas...</p>

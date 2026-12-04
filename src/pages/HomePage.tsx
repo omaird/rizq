@@ -126,7 +126,7 @@ export default function HomePage() {
                   {user?.image && (
                     <AvatarImage src={user.image} alt={user.name || "Profile"} />
                   )}
-                  <AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary font-display">
+                  <AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary-ink font-display">
                     <User className="h-6 w-6" />
                   </AvatarFallback>
                 </Avatar>
@@ -137,7 +137,7 @@ export default function HomePage() {
               <h1 className="font-display text-2xl font-bold text-foreground">
                 {displayName}
               </h1>
-              <p className="text-sm text-primary/70 mt-0.5 italic">
+              <p className="text-sm text-primary-ink mt-0.5 italic">
                 {getInspirationalQuote()}
               </p>
             </div>
@@ -215,8 +215,8 @@ export default function HomePage() {
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ delay: 0.5 }}
                   >
-                    <Sparkles className="h-4 w-4 text-primary" />
-                    <span className="font-display text-lg font-bold text-primary">
+                    <Sparkles className="h-4 w-4 text-primary-ink" />
+                    <span className="font-display text-lg font-bold text-primary-ink">
                       +{todayActivity.xpEarned}
                     </span>
                     <span className="text-xs text-muted-foreground">XP</span>

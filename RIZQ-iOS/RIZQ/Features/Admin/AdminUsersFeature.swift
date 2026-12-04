@@ -25,10 +25,6 @@ struct AdminUsersFeature {
     var userToTogglePremium: UserProfile?
     var isTogglePremiumConfirmationPresented: Bool = false
 
-    // Delete confirmation
-    var userToDelete: UserProfile?
-    var isDeleteConfirmationPresented: Bool = false
-
     // Filtered users based on search
     var filteredUsers: [UserProfile] {
       guard !searchQuery.isEmpty else { return users }
@@ -72,11 +68,6 @@ struct AdminUsersFeature {
     case cancelTogglePremium
     case premiumToggled(Result<UserProfile, Error>)
 
-    // Delete actions
-    case deleteUserTapped(UserProfile)
-    case confirmDelete
-    case cancelDelete
-    case userDeleted(Result<String, Error>)
 
     // Messages
     case dismissError
@@ -221,51 +212,6 @@ struct AdminUsersFeature {
         state.isLoading = false
         state.errorMessage = error.localizedDescription
         state.userToTogglePremium = nil
-        return .none
-
-      // MARK: - Delete Actions
-
-      case .deleteUserTapped(let user):
-        state.userToDelete = user
-        state.isDeleteConfirmationPresented = true
-        return .none
-
-      case .confirmDelete:
-        guard let user = state.userToDelete else { return .none }
-        state.isDeleteConfirmationPresented = false
-        state.isLoading = true
-
-        let userId = user.userId
-        return .run { send in
-          do {
-            try await adminService.deleteUserAdmin(userId: userId)
-            await send(.userDeleted(.success(userId)))
-          } catch {
-            await send(.userDeleted(.failure(error)))
-          }
-        }
-
-      case .cancelDelete:
-        state.isDeleteConfirmationPresented = false
-        state.userToDelete = nil
-        return .none
-
-      case .userDeleted(.success(let userId)):
-        state.isLoading = false
-        state.users.removeAll { $0.userId == userId }
-        state.userToDelete = nil
-        // Close detail if showing deleted user
-        if state.selectedUser?.userId == userId {
-          state.isShowingUserDetail = false
-          state.selectedUser = nil
-        }
-        state.successMessage = "User deleted successfully"
-        return .none
-
-      case .userDeleted(.failure(let error)):
-        state.isLoading = false
-        state.errorMessage = error.localizedDescription
-        state.userToDelete = nil
         return .none
 
       // MARK: - Messages

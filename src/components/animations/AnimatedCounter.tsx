@@ -127,7 +127,7 @@ export function AnimatedCounter({
           <motion.span
             key={value}
             className={cn(
-              "font-mono font-bold text-primary",
+              "font-mono font-bold text-primary-ink",
               config.fontSize
             )}
             initial={{ opacity: 0, y: 10, scale: 0.8 }}

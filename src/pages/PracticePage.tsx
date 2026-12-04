@@ -103,7 +103,7 @@ export default function PracticePage() {
           className="flex flex-col items-center gap-4"
         >
           <div className="relative">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <Loader2 className="h-10 w-10 animate-spin text-primary-ink" />
             <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl animate-pulse" />
           </div>
           <p className="text-sm text-muted-foreground">Loading dua...</p>
@@ -219,7 +219,7 @@ export default function PracticePage() {
               <span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
                 Progress
               </span>
-              <span className="font-mono font-semibold text-primary">
+              <span className="font-mono font-semibold text-primary-ink">
                 {tapCount} / {currentDua.repetitions}
               </span>
             </div>
@@ -326,7 +326,7 @@ export default function PracticePage() {
                         />
                       </motion.svg>
                     </div>
-                    <span className="text-sm font-semibold text-primary">
+                    <span className="text-sm font-semibold text-primary-ink">
                       {alreadyCompletedToday && !isCompleted
                         ? "Completed Today"
                         : "Completed!"}
@@ -392,9 +392,9 @@ export default function PracticePage() {
                   transition={{ delay: 0.7 }}
                 >
                   <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-secondary/50 text-sm">
-                    <Sparkles className="h-4 w-4 text-primary" />
+                    <Sparkles className="h-4 w-4 text-primary-ink" />
                     <span className="text-muted-foreground">Complete to earn</span>
-                    <span className="font-mono font-bold text-primary">
+                    <span className="font-mono font-bold text-primary-ink">
                       +{currentDua.xpValue} XP
                     </span>
                   </div>

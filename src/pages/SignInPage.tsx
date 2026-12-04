@@ -150,7 +150,7 @@ export default function SignInPage() {
           animate="visible"
         >
           <motion.p
-            className="text-center text-[29px] text-muted-foreground/60 mb-6 font-arabic"
+            className="text-center text-[29px] text-muted-foreground mb-6 font-arabic"
             variants={itemVariants}
           >
             بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ
@@ -316,7 +316,7 @@ export default function SignInPage() {
                     className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1.5"
                     variants={itemVariants}
                   >
-                    <Clock className="h-3 w-3 text-primary" />
+                    <Clock className="h-3 w-3 text-primary-ink" />
                     You last signed in with email
                   </motion.p>
                 )}
@@ -328,7 +328,7 @@ export default function SignInPage() {
                   Don't have an account?{" "}
                   <Link
                     to="/signup"
-                    className="text-primary hover:text-primary/80 font-medium transition-colors"
+                    className="text-primary-ink hover:text-primary-ink font-medium transition-colors"
                   >
                     Sign up
                   </Link>

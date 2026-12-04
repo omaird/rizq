@@ -25,6 +25,8 @@
     /* Primary - Rich warm sand/amber */
     --primary: 30 52% 56%;
     --primary-foreground: 40 45% 98%;
+    /* Sand for text and icons on cream (AA, 5.7:1). --primary stays for fills. */
+    --primary-ink: 30 55% 34%;
 
     /* Secondary - Soft sand */
     --secondary: 36 30% 91%;
@@ -32,7 +34,7 @@
 
     /* Muted - Warm gray undertones */
     --muted: 35 18% 88%;
-    --muted-foreground: 24 18% 48%;
+    --muted-foreground: 24 18% 38%;
 
     /* Accent - Deep mocha brown */
     --accent: 24 50% 30%;
@@ -108,6 +110,7 @@
     /* Primary - Warm gold */
     --primary: 38 60% 58%;
     --primary-foreground: 24 32% 10%;
+    --primary-ink: 38 60% 58%;
 
     /* Secondary */
     --secondary: 24 22% 18%;

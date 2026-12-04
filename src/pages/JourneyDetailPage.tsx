@@ -46,7 +46,7 @@ export default function JourneyDetailPage() {
           className="flex flex-col items-center gap-4"
         >
           <div className="relative">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <Loader2 className="h-10 w-10 animate-spin text-primary-ink" />
             <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl animate-pulse" />
           </div>
           <p className="text-sm text-muted-foreground">Loading journey...</p>

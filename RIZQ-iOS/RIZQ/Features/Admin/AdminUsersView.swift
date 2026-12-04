@@ -42,7 +42,6 @@ struct AdminUsersView: View {
             user: user,
             onToggleAdmin: { store.send(.toggleAdminTapped(user)) },
             onTogglePremium: { store.send(.togglePremiumTapped(user)) },
-            onDelete: { store.send(.deleteUserTapped(user)) },
             onTap: { store.send(.userTapped(user)) }
           )
         }
@@ -104,14 +103,6 @@ struct AdminUsersView: View {
              : "Upgrade \(user.displayName ?? user.userId) to premium?")
       }
     }
-    .alert("Delete User", isPresented: $store.isDeleteConfirmationPresented) {
-      Button("Cancel", role: .cancel) { store.send(.cancelDelete) }
-      Button("Delete", role: .destructive) { store.send(.confirmDelete) }
-    } message: {
-      if let user = store.userToDelete {
-        Text("Are you sure you want to delete \(user.displayName ?? user.userId)? This action cannot be undone.")
-      }
-    }
     .sheet(isPresented: $store.isShowingUserDetail) {
       if let user = store.selectedUser {
         UserDetailSheet(user: user, store: store)
@@ -155,7 +146,6 @@ private struct UserAdminRow: View {
   let user: UserProfile
   let onToggleAdmin: () -> Void
   let onTogglePremium: () -> Void
-  let onDelete: () -> Void
   let onTap: () -> Void
 
   var body: some View {
@@ -231,12 +221,6 @@ private struct UserAdminRow: View {
           Button(user.isPremium ? "Remove Premium" : "Make Premium",
                  systemImage: user.isPremium ? "crown" : "crown.fill") {
             onTogglePremium()
-          }
-
-          Divider()
-
-          Button("Delete", systemImage: "trash", role: .destructive) {
-            onDelete()
           }
         } label: {
           Image(systemName: "ellipsis.circle")
@@ -369,10 +353,9 @@ private struct UserDetailSheet: View {
         }
 
         Section {
-          Button("Delete User", role: .destructive) {
-            store.send(.deleteUserTapped(user))
-            dismiss()
-          }
+          Text("Users delete their own account in Settings.")
+            .font(.footnote)
+            .foregroundStyle(Color.rizqTextSecondary)
         }
       }
       .navigationTitle("User Details")

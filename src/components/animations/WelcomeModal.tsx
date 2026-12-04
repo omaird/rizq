@@ -100,7 +100,7 @@ export function WelcomeModal({ forceShow = false, onComplete }: WelcomeModalProp
                 <h2 className="font-display text-2xl font-bold text-foreground mb-1">
                   Assalamu Alaikum
                 </h2>
-                <p className="text-arabic text-xl text-primary mb-4">
+                <p className="text-arabic text-xl text-primary-ink mb-4">
                   السلام عليكم
                 </p>
               </motion.div>

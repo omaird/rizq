@@ -81,7 +81,7 @@ test.describe("Admin Duas — Firestore write path (cutover)", () => {
     await resetEmulatorState(page);
   });
 
-  test("admin can create a dua and it appears in the library", async ({
+  test("admin can create a dua and it is stored in Firestore", async ({
     page,
   }) => {
     // 1. Sign in as admin via the Google emulator popup.
@@ -126,9 +126,20 @@ test.describe("Admin Duas — Firestore write path (cutover)", () => {
     // 9. Dua should now appear in the admin table.
     await expect(page.getByText(uniqueTitle)).toBeVisible({ timeout: 10000 });
 
-    // 10. And in the public library page.
-    await page.goto("/library");
-    await expect(page.getByText(uniqueTitle)).toBeVisible({ timeout: 15000 });
+    // 10. The dua is stored in Firestore. (The public library renders the
+    // bundled content, so check the write path through the emulator REST API.)
+    await expect
+      .poll(
+        async () => {
+          const res = await page.request.get(
+            `${EMULATOR_FIRESTORE_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/duas`,
+            { headers: { Authorization: "Bearer owner" } },
+          );
+          return JSON.stringify(await res.json()).includes(uniqueTitle);
+        },
+        { timeout: 15000 },
+      )
+      .toBe(true);
   });
 
   test("non-admin user is blocked from /admin/duas", async ({ page }) => {
@@ -148,7 +159,7 @@ test.describe("Admin Duas — Firestore write path (cutover)", () => {
     // those terminal states before asserting the admin heading is absent.
     const accessDenied = page.getByText(/permission|access denied|don't have/i);
     const onHome = page.getByText(/good (morning|afternoon|evening)/i);
-    await expect(accessDenied.or(onHome)).toBeVisible({ timeout: 15000 });
+    await expect(accessDenied.or(onHome).first()).toBeVisible({ timeout: 15000 });
 
     await expect(
       page.getByRole("heading", { name: /duas manager/i }),
@@ -191,7 +202,7 @@ test.describe("Admin Duas — Firestore write path (cutover)", () => {
       /permission|access denied|don't have/i,
     );
     const onHome = newPage.getByText(/good (morning|afternoon|evening)/i);
-    await expect(accessDenied.or(onHome)).toBeVisible({ timeout: 15000 });
+    await expect(accessDenied.or(onHome).first()).toBeVisible({ timeout: 15000 });
 
     await expect(
       newPage.getByRole("heading", { name: /duas manager/i }),
