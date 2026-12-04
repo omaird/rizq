@@ -37,7 +37,7 @@ const itemVariants: Variants = {
 };
 
 export default function HomePage() {
-  const { user, profile } = useAuth();
+  const { user, profile, currentStreak } = useAuth();
   const { getWeekActivities, getTodayActivity } = useDailyActivity();
 
   // Calculate XP progress based on profile from auth context
@@ -142,7 +142,7 @@ export default function HomePage() {
               </p>
             </div>
           </div>
-          <StreakBadge streak={profile?.streak ?? 0} size="md" />
+          <StreakBadge streak={currentStreak} size="md" />
         </motion.header>
 
         {/* Hero Stats Card */}

@@ -12,6 +12,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { getDb } from "@/lib/firebase";
 import { toast } from "@/hooks/use-toast";
+import { getLocalDay, getLocalToday, parseStoredDay } from "@/lib/streak";
 
 export interface DailyActivity {
   date: string;
@@ -26,7 +27,8 @@ export interface UserProgress {
   lastCompleted: string | null;
 }
 
-const getToday = () => new Date().toISOString().split("T")[0];
+// The activity doc ID is the user's LOCAL day (docs/DATA-CONTRACT.md).
+const getToday = () => getLocalToday();
 
 // ---------------------------------------------------------------------------
 // Firestore helpers
@@ -92,24 +94,12 @@ async function writeActivityToFirestore(
 }
 
 /**
- * Coerce a Firestore `lastCompleted` value to a `YYYY-MM-DD` string for the
- * TS frontend type. iOS writes Firestore `Timestamp`; legacy/test data may be
- * a plain string or `Date`. Returns `null` for missing/unrecognised shapes.
+ * Coerce a Firestore `lastCompleted` value to a local `YYYY-MM-DD` string for
+ * the TS frontend type. Both platforms write a Firestore `Timestamp`;
+ * legacy/test data may be a plain string or `Date`. Returns `null` for
+ * missing/unrecognised shapes.
  */
-function lastCompletedToDateString(value: unknown): string | null {
-  if (value == null) return null;
-  if (typeof value === "string") {
-    // Legacy or test-seeded data: split off any time component.
-    return value.split("T")[0];
-  }
-  if (value instanceof Timestamp) {
-    return value.toDate().toISOString().split("T")[0];
-  }
-  if (value instanceof Date) {
-    return value.toISOString().split("T")[0];
-  }
-  return null;
-}
+const lastCompletedToDateString = parseStoredDay;
 
 async function fetchProgressFromFirestore(
   userId: string
@@ -203,7 +193,7 @@ export function useDailyActivity() {
   const getWeekActivities = useCallback((): (DailyActivity | null)[] => {
     const result: (DailyActivity | null)[] = [];
     for (let i = 6; i >= 0; i--) {
-      const date = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
+      const date = getLocalDay(-i);
       result.push(activities.find((a) => a.date === date) || null);
     }
     return result;

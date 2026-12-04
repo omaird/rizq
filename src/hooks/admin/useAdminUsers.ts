@@ -11,6 +11,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { getDb } from '@/lib/firebase';
+import { getLocalToday, parseStoredDay } from '@/lib/streak';
 import type { AdminUser } from '@/types/admin';
 
 // =============================================================================
@@ -22,7 +23,8 @@ interface FirestoreUserProfileDoc {
   streak?: number;
   totalXp?: number;
   level?: number;
-  lastActiveDate?: string | null;
+  // Contract: local-day string. Old iOS builds wrote a Timestamp.
+  lastActiveDate?: unknown;
   isAdmin?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -53,7 +55,7 @@ function mapFsUserProfileToAdmin(
     streak: data.streak ?? 0,
     totalXp: data.totalXp ?? 0,
     level: data.level ?? 1,
-    lastActiveDate: data.lastActiveDate ?? null,
+    lastActiveDate: parseStoredDay(data.lastActiveDate),
     isAdmin: data.isAdmin ?? false,
     createdAt: timestampToIso(data.createdAt),
   };
@@ -193,7 +195,8 @@ export function useAdminStats() {
     queryKey: ['admin', 'stats'],
     queryFn: async (): Promise<AdminStats> => {
       const db = getDb();
-      const today = new Date().toISOString().slice(0, 10);
+      // The admin's local day. Users in other time zones can be a day off.
+      const today = getLocalToday();
       const [
         duasSnap,
         journeysSnap,
@@ -208,7 +211,7 @@ export function useAdminStats() {
         getDocs(collection(db, 'user_profiles')),
       ]);
       const activeUsersToday = usersSnap.docs.filter(
-        (d) => (d.data() as { lastActiveDate?: string }).lastActiveDate === today,
+        (d) => parseStoredDay((d.data() as { lastActiveDate?: unknown }).lastActiveDate) === today,
       ).length;
       return {
         totalDuas: duasSnap.size,

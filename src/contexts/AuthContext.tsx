@@ -18,6 +18,12 @@ import {
 } from "firebase/firestore";
 import { getDb, getFirebaseAuth } from "@/lib/firebase";
 import { toast } from "@/hooks/use-toast";
+import {
+  getDisplayStreak,
+  getLocalToday,
+  getNextStreak,
+  parseStoredDay,
+} from "@/lib/streak";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -29,9 +35,11 @@ export interface UserProfile {
   displayName: string | null;
   email: string | null;
   photoURL: string | null;
+  /** The stored number. To show a streak, use `currentStreak` from `useAuth()`. */
   streak: number;
   totalXp: number;
   level: number;
+  /** Local calendar day, `YYYY-MM-DD`. See docs/DATA-CONTRACT.md. */
   lastActiveDate: string | null;
   isAdmin: boolean;
   createdAt?: string;
@@ -51,6 +59,11 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  /**
+   * The streak to show: the stored streak, or 0 when the last active day is
+   * older than yesterday (local). Computed, never written.
+   */
+  currentStreak: number;
   signOut: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signInWithGithub: () => Promise<void>;
@@ -72,11 +85,6 @@ const calculateLevel = (xp: number): number => {
   }
   return level;
 };
-
-const getToday = () => new Date().toISOString().split("T")[0];
-
-const getYesterday = () =>
-  new Date(Date.now() - 86_400_000).toISOString().split("T")[0];
 
 function mapFirebaseUserToAuthUser(fbUser: FirebaseUser): AuthUser {
   return {
@@ -104,7 +112,8 @@ function snapshotToProfile(userId: string, data: Record<string, unknown>): UserP
     streak: (data.streak as number | undefined) ?? 0,
     totalXp: (data.totalXp as number | undefined) ?? 0,
     level: (data.level as number | undefined) ?? 1,
-    lastActiveDate: (data.lastActiveDate as string | null | undefined) ?? null,
+    // Old iOS builds wrote a Timestamp here; the contract is a local-day string.
+    lastActiveDate: parseStoredDay(data.lastActiveDate),
     isAdmin: (data.isAdmin as boolean | undefined) ?? false,
     createdAt: timestampToIsoString(data.createdAt),
     updatedAt: timestampToIsoString(data.updatedAt),
@@ -275,8 +284,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const db = getDb();
     const ref = doc(db, "user_profiles", fbUser.uid);
-    const today = getToday();
-    const yesterday = getYesterday();
+    const today = getLocalToday();
 
     const updated = await runTransaction(db, async (transaction) => {
       const snap = await transaction.get(ref);
@@ -286,18 +294,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = snap.data() as Record<string, unknown>;
       const currentXp = (data.totalXp as number | undefined) ?? 0;
       const currentStreak = (data.streak as number | undefined) ?? 0;
-      const lastActive = (data.lastActiveDate as string | null | undefined) ?? null;
 
       const newXp = currentXp + amount;
       const newLevel = calculateLevel(newXp);
-      let newStreak: number;
-      if (lastActive === today) {
-        newStreak = currentStreak;
-      } else if (lastActive === yesterday) {
-        newStreak = currentStreak + 1;
-      } else {
-        newStreak = 1;
-      }
+      // Reads a string or an old Timestamp; the write below is always the string.
+      const newStreak = getNextStreak(currentStreak, data.lastActiveDate);
 
       transaction.update(ref, {
         totalXp: newXp,
@@ -345,6 +346,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading: isAuthLoading || isLoadingProfile,
     isAuthenticated: !!user,
     isAdmin: profile?.isAdmin ?? false,
+    currentStreak: profile
+      ? getDisplayStreak(profile.streak, profile.lastActiveDate)
+      : 0,
     signOut: handleSignOut,
     signInWithGoogle,
     signInWithGithub,

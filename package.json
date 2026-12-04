@@ -13,6 +13,7 @@
     "test": "playwright test",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
+    "test:unit": "TZ=America/Los_Angeles vitest run tests/unit",
     "test:rules": "firebase emulators:exec --only firestore --project rizq-app-c6468 'vitest run tests/rules'",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project rizq-app-c6468 'playwright test'"
   },
