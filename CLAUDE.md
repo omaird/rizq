@@ -538,20 +538,30 @@ import { Sun, Clock, Moon } from "lucide-react";
 ### Auth State (AuthContext)
 - `user`: Auth user from Firebase Authentication (id, email, name, image)
 - `profile`: User profile from Firestore `user_profiles/{uid}` (streak, totalXp, level)
-- `addXp(amount)`: Updates XP, level, streak, lastActiveDate
+- `addXp(amount)`: Updates XP, level, streak, lastActiveDate on the device (no network; the outbox writes it)
 - `refreshProfile()`: Re-fetches profile from Firestore
+- A failed profile read keeps the user signed in with the device copy (`rizq_user_profile`)
+
+### Completions (useActivity + src/lib/outbox.ts)
+- `useDailyActivity().markDuaCompleted(duaId, xp)` is the ONE completion path. It pays XP once per dua per local day, saves to the outbox, and sends one batch 3 seconds later.
+- "Done today" = the 7-day activity query (`useWeekActivity`) + outbox items + the per-user local record.
 
 ### Habit State (useUserHabits)
-localStorage-based with React Query integration:
+Routine in Firestore (`user_routines/{uid}`, `src/lib/routines.ts`) through one React Query entry:
 - `activeJourneyIds`: Array of subscribed journey IDs
 - `customHabits`: User-added custom habits
-- `habitCompletions`: Daily completion records
+- Today's ticks come from the shared activity, not a separate record
 - Combines journey duas + custom habits into `todaysHabits`
 
 ### Local Storage Keys
-- `rizq_user_habits` - Habit storage
-- `rizq_daily_activity` - Daily activity (legacy)
-- `rizq_user_profile` - Profile (legacy, now in DB)
+- `rizq_user_routines_<uid>` - Routine cache (+ dirty flag); `rizq_routines_migrated_<uid>` - one-time upload done
+- `rizq_user_habits` - Old routine (pre-sync). Uploaded once, then removed
+- `rizq_sync_outbox` - Completion outbox, per uid
+- `rizq_completed_today_<uid>` - Duas completed today on this device (XP-once guard)
+- `rizq_cloud_paused_until` - Quota pause end (ms)
+- `rizq_content_cache` - Newer content than the bundle; `rizq_content_checked_at` - last `meta/content` check
+- `rizq_user_profile` - Last known profile (offline / quota fallback)
+- `rizq_daily_activity` - Daily activity (legacy, unused)
 - `rizq_welcome_shown` - Welcome modal flag
 - `lastUsedProvider` - Last OAuth provider used
 
@@ -707,6 +717,10 @@ VITE_FIREBASE_APP_ID=...
 
 # "true" points the web app at the Firebase emulators (used by e2e tests)
 VITE_USE_FIREBASE_EMULATORS=false
+
+# App Check (optional). Empty = off. Owner steps: docs/APP-CHECK-SETUP.md
+VITE_APPCHECK_SITE_KEY=
+VITE_APPCHECK_DEBUG_TOKEN=   # localhost only, secret, dev builds only
 ```
 
 ### iOS App
@@ -885,6 +899,20 @@ cd RIZQ-iOS && xcodebuild -scheme RIZQ \
 | `bundle exec fastlane build` | Build release IPA |
 | `bundle exec fastlane beta` | Upload to TestFlight |
 | `xcodegen generate` | Regenerate Xcode project |
+
+## Zero-Cost Rules
+
+RIZQ is free forever and must cost nothing to run.
+
+- The Firebase project stays on the **Spark** plan. Never attach a billing account.
+- No Cloud Functions, no Cloud Storage, no server-side AI (Firebase AI Logic, Vertex, any paid API), no App Hosting. They need the paid plan. `bash scripts/check-cost-guard.sh` fails the build if one appears.
+- No hosted audio. Audio ships inside the app bundle or is not offered.
+- Anything heavy (search, recommendations, speech, analytics maths) runs on the device.
+- Content comes from `content/content.json`, bundled into both apps. Clients never query content collections in normal use: they read `meta/content` at most every 6 hours and download content only when its `version` is higher. After editing content: raise `version`, `npm run content:build`, commit, redeploy web. After admin-panel edits: `node scripts/export-content.cjs` (owner, needs the service key), commit, redeploy.
+- **User data budget per session: at most 10 reads and 7 writes** (profile 1, 7-day activity ≤7, `user_routines` 1, `meta/content` ≤1; one outbox batch). Never read a whole user subcollection. Never use a transaction or a listener on the completion path. All completions go through the outbox (`docs/DATA-CONTRACT.md`).
+- Every new Firestore call site states its reads and writes in the PR description.
+- When Firestore refuses with `resource-exhausted`, cloud calls pause for 30 minutes and the app runs from the bundle and the device.
+- App Check is wired but off. Rollout and enforcement: `docs/APP-CHECK-SETUP.md`. Never enforce before the metrics say so.
 
 ## Don't
 
