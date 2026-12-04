@@ -32,10 +32,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let useEmulator = false
     #endif
 
-    // App Check is OFF unless Info.plist `RIZQAppCheckEnabled` is YES. The
-    // factory must be set before FirebaseApp.configure(). Never with the emulator.
+    // App Check runs when Info.plist `RIZQAppCheckEnabled` is YES. The factory
+    // must be set before FirebaseApp.configure(). Never with the emulator, and
+    // never in hosted unit tests. Enforcement is set in the Firebase console.
     let appCheckEnabled = Bundle.main.object(forInfoDictionaryKey: "RIZQAppCheckEnabled") as? Bool ?? false
-    if appCheckEnabled && !useEmulator {
+    let runningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    if appCheckEnabled && !useEmulator && !runningTests {
       #if DEBUG
       AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
       #else

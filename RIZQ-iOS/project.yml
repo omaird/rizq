@@ -99,6 +99,11 @@ targets:
         PRODUCT_NAME: RIZQ
         TARGETED_DEVICE_FAMILY: "1"
         ENABLE_TESTABILITY: YES
+      configs:
+        Debug:
+          APP_ATTEST_ENVIRONMENT: development
+        Release:
+          APP_ATTEST_ENVIRONMENT: production
     preBuildScripts:
       - name: SwiftLint
         script: |

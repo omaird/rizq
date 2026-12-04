@@ -77,6 +77,6 @@
     <string>JetBrainsMono-Medium.ttf</string>
   </array>
   <key>RIZQAppCheckEnabled</key>
-  <false/>
+  <true/>
 </dict>
 </plist>
