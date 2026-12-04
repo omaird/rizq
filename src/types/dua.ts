@@ -24,6 +24,8 @@ export interface Dua {
   context: DuaContext;
   /** Word by word, in Arabic order (content/README.md). Absent on old data. */
   words?: DuaWord[];
+  /** Review state of `words`: "unreviewed" | "source-checked" | "reviewed". */
+  wordsReviewStatus?: string;
   /** Hadith or book references copied from `context.source`. */
   sourceReference?: DuaSourceReference[] | null;
   /** "unreviewed" | "source-checked" | "reviewed". */

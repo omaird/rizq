@@ -48,6 +48,7 @@ export function mapFsDuaToFrontend(
     repetitions: data.repetitions ?? 1,
     context,
     words: Array.isArray(data.words) ? data.words : undefined,
+    wordsReviewStatus: data.wordsReviewStatus,
     sourceReference: data.sourceReference ?? null,
     reviewStatus: data.reviewStatus,
   };

@@ -105,6 +105,11 @@ struct PracticeView: View {
       // Dua Card (Tappable)
       duaCard
 
+      // By Heart proof hook: controls sit OUTSIDE the counting card.
+      if let byHeartStore = store.scope(state: \.byHeart, action: \.byHeart) {
+        ByHeartControlsView(store: byHeartStore)
+      }
+
       // Tap hint (when not completed)
       if !store.isCompleted && !store.alreadyCompletedToday {
         Text("Tap the card to count")
@@ -182,7 +187,8 @@ struct PracticeView: View {
           arabicText: dua.arabicText,
           transliteration: dua.transliteration,
           translation: dua.translationEn,
-          showTransliteration: store.showTransliteration
+          showTransliteration: store.showTransliteration,
+          byHeart: store.scope(state: \.byHeart, action: \.byHeart) // By Heart proof hook
         )
         .animation(.easeInOut(duration: 0.2), value: store.showTransliteration)
       } else {

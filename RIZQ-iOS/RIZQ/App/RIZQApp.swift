@@ -119,7 +119,16 @@ struct RIZQApp: App {
       if Self.isRunningUnitTests {
         Color.clear
       } else {
+        #if DEBUG
+        // By Heart proof hook: `-byHeartProof YES` opens dua 3 for review.
+        if ByHeartProof.isProofLaunch {
+          ByHeartProofHostView()
+        } else {
+          AppView(store: Self.store)
+        }
+        #else
         AppView(store: Self.store)
+        #endif
       }
     }
   }

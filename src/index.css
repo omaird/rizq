@@ -69,6 +69,9 @@
     --xp-bar: 30 52% 56%;
     --streak-glow: 38 75% 58%;
     --level-badge: 24 50% 30%;
+    /* By Heart hidden-word bar: warm gold, the streak hue made deeper so the
+       bar reaches 3:1 on --card (WCAG 1.4.11). */
+    --byheart-bar: 38 65% 45%;
 
     /* Sand glass (floating chrome only: nav, sheets). Text on glass must be
        --foreground or --glass-ink-accent (mocha). Alpha 0.72 is the floor for a
@@ -151,6 +154,8 @@
     --xp-bar: 38 60% 58%;
     --streak-glow: 38 70% 62%;
     --level-badge: 38 48% 48%;
+    /* By Heart hidden-word bar on the dark card: about 7:1. */
+    --byheart-bar: 38 65% 58%;
 
     /* Sand glass, dark: warm mocha, never neutral black or blue.
        Dark --accent is too dim for text on glass, so the ink is a lighter gold. */

@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import SwiftUI
 import RIZQKit
 
@@ -7,6 +8,8 @@ struct DuaTextView: View {
   let transliteration: String?
   let translation: String
   let showTransliteration: Bool
+  /// By Heart proof hook: when set, the Arabic is drawn word by word.
+  var byHeart: StoreOf<ByHeartFeature>? = nil
 
   var body: some View {
     VStack(spacing: RIZQSpacing.lg) {
@@ -17,18 +20,41 @@ struct DuaTextView: View {
       islamicDivider
 
       // Transliteration (if visible)
-      if showTransliteration, let transliteration = transliteration {
+      if byHeart?.hidesTransliteration == true {
+        hiddenLine("Transliteration hidden") // By Heart proof hook
+      } else if showTransliteration, let transliteration = transliteration {
         transliterationView(transliteration)
       }
 
       // Translation
-      translationView
+      if byHeart?.hidesTranslation == true {
+        hiddenLine("Translation hidden") // By Heart proof hook
+      } else {
+        translationView
+      }
     }
   }
 
   // MARK: - Arabic Text
 
+  @ViewBuilder
   private var arabicTextView: some View {
+    if let byHeart {
+      ByHeartTextView(store: byHeart) // By Heart proof hook
+    } else {
+      plainArabicText
+    }
+  }
+
+  private func hiddenLine(_ label: String) -> some View {
+    Text(label)
+      .font(.rizqSans(.subheadline))
+      .italic()
+      .foregroundStyle(Color.rizqTextSecondary)
+      .frame(maxWidth: .infinity)
+  }
+
+  private var plainArabicText: some View {
     Text(arabicText)
       .font(.custom("Amiri-Regular", size: 28))
       .foregroundStyle(Color.rizqText)
