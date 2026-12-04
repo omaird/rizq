@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Clock, Sparkles, Lock, Check, Star } from "lucide-react";
+import { Clock, Sparkles, Check, Star } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,7 @@ interface JourneyCardProps {
 }
 
 export function JourneyCard({ journey, isActive, onClick, index = 0 }: JourneyCardProps) {
-  const { name, emoji, description, estimatedMinutes, dailyXp, isPremium, isFeatured } =
+  const { name, emoji, description, estimatedMinutes, dailyXp, isFeatured } =
     journey;
 
   return (
@@ -98,12 +98,6 @@ export function JourneyCard({ journey, isActive, onClick, index = 0 }: JourneyCa
                     <h3 className="font-display font-semibold text-foreground">
                       {name}
                     </h3>
-                    {isPremium && (
-                      <Badge variant="secondary" className="gap-1 text-[10px] px-2 py-0">
-                        <Lock className="h-2.5 w-2.5" />
-                        Premium
-                      </Badge>
-                    )}
                   </div>
                   <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
                     {description}

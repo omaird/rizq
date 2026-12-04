@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, BookOpen, Compass, Trophy, Heart, Sparkles, Sun } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Compass, Trophy, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -43,9 +43,12 @@ const features = [
   {
     icon: <Trophy className="h-6 w-6 text-primary" />,
     title: "Track Progress",
-    description: "Stay motivated with streaks, levels, and achievements on your journey."
+    description: "Stay motivated with streaks, XP, and levels as you practice."
   }
 ];
+
+// Only claims the product can keep. See /privacy and /terms.
+const trustPoints = ["Free forever", "No ads", "Your data is not sold"];
 
 export default function LandingPage() {
   return (
@@ -115,20 +118,14 @@ export default function LandingPage() {
               </Link>
             </motion.div>
 
-            <motion.div variants={itemVariants} className="pt-8 flex items-center gap-8 text-muted-foreground/80">
-                <div className="flex -space-x-3">
-                    {[1,2,3,4].map(i => (
-                        <div key={i} className={`h-10 w-10 rounded-full border-2 border-background bg-secondary flex items-center justify-center overflow-hidden bg-[url('https://i.pravatar.cc/100?img=${i+10}')] bg-cover`} />
-                    ))}
-                    <div className="h-10 w-10 rounded-full border-2 border-background bg-secondary flex items-center justify-center text-xs font-bold text-foreground">
-                        +2k
-                    </div>
-                </div>
-                <div className="text-sm">
-                    <p className="font-semibold text-foreground">Join thousands</p>
-                    <p>of daily practitioners</p>
-                </div>
-            </motion.div>
+            <motion.ul variants={itemVariants} className="pt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              {trustPoints.map((point) => (
+                <li key={point} className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </motion.ul>
           </motion.div>
 
           <motion.div 
@@ -173,9 +170,9 @@ export default function LandingPage() {
                     <div className="space-y-3">
                         <p className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Today's Goals</p>
                         {[
-                            { title: "Morning Adkhar", time: "10 mins", done: true },
-                            { title: "Surah Al-Kahf", time: "25 mins", done: false },
-                            { title: "Evening Adkhar", time: "10 mins", done: false }
+                            { title: "Morning Warrior", time: "Morning", done: true },
+                            { title: "Rizq Seeker", time: "Anytime", done: false },
+                            { title: "Evening Peace", time: "Evening", done: false }
                         ].map((item, i) => (
                             <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-secondary/50 border border-border/50">
                                 <div className={`h-6 w-6 rounded-full border-2 flex items-center justify-center ${item.done ? 'bg-primary border-primary' : 'border-muted-foreground/30'}`}>
@@ -212,11 +209,11 @@ export default function LandingPage() {
                 transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 1 }}
              >
                 <div className="h-10 w-10 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                    <Heart className="h-5 w-5" />
+                    <Sparkles className="h-5 w-5" />
                 </div>
                 <div>
-                    <p className="font-bold text-sm">Heart at Peace</p>
-                    <p className="text-xs text-muted-foreground">Completed 500 duas</p>
+                    <p className="font-bold text-sm">Dua complete</p>
+                    <p className="text-xs text-muted-foreground">+15 XP earned</p>
                 </div>
              </motion.div>
 
@@ -259,7 +256,6 @@ export default function LandingPage() {
             <div className="flex gap-6">
                 <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
                 <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-                <Link to="/about" className="hover:text-foreground transition-colors">About</Link>
             </div>
         </div>
       </footer>
