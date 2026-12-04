@@ -1,6 +1,7 @@
 import SwiftUI
 import ComposableArchitecture
 import RIZQKit
+import FirebaseAppCheck
 import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
@@ -9,21 +10,44 @@ import os.log
 
 private let logger = Logger(subsystem: "com.rizq.app", category: "Config")
 
+// MARK: - App Check
+
+/// App Attest provider for release builds. iOS 17 is the minimum, so no
+/// DeviceCheck fallback. Only used when `RIZQAppCheckEnabled` is YES.
+final class RIZQAppCheckProviderFactory: NSObject, AppCheckProviderFactory {
+  func createProvider(with app: FirebaseApp) -> AppCheckProvider? {
+    AppAttestProvider(app: app)
+  }
+}
+
 // MARK: - App Delegate for Firebase + Google Sign-In
 final class AppDelegate: NSObject, UIApplicationDelegate {
   func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    // Firebase is configured here instead of in RIZQApp.init()
-    FirebaseApp.configure()
-
-    // Configure emulator for local development (must happen after FirebaseApp.configure)
     #if DEBUG
     let useEmulator = ProcessInfo.processInfo.environment["USE_FIREBASE_EMULATOR"] == "true"
     #else
     let useEmulator = false
     #endif
+
+    // App Check is OFF unless Info.plist `RIZQAppCheckEnabled` is YES. The
+    // factory must be set before FirebaseApp.configure(). Never with the emulator.
+    let appCheckEnabled = Bundle.main.object(forInfoDictionaryKey: "RIZQAppCheckEnabled") as? Bool ?? false
+    if appCheckEnabled && !useEmulator {
+      #if DEBUG
+      AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+      #else
+      AppCheck.setAppCheckProviderFactory(RIZQAppCheckProviderFactory())
+      #endif
+      logger.info("App Check provider factory set")
+    }
+
+    // Firebase is configured here instead of in RIZQApp.init()
+    FirebaseApp.configure()
+
+    // Configure emulator for local development (must happen after FirebaseApp.configure)
 
     if useEmulator {
       #if DEBUG
