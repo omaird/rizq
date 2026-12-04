@@ -102,6 +102,7 @@ struct AdkharView: View {
           onIncrement: { store.send(.incrementRepetition) },
           onReset: { store.send(.resetRepetitions) }
         )
+        .rizqSheetChrome()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(store.showCelebration)

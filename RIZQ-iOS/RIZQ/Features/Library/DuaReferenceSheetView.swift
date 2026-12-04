@@ -63,7 +63,6 @@ struct DuaReferenceSheetView: View {
         .padding(.horizontal, 24)
         .padding(.top, 8)
       }
-      .background(Color.rizqCard)
       .safeAreaInset(edge: .bottom) {
         // Fixed CTA button at bottom
         ctaButton
@@ -80,6 +79,7 @@ struct DuaReferenceSheetView: View {
     }
     .sheet(item: $store.scope(state: \.addToAdkharSheet, action: \.addToAdkharSheet)) { childStore in
       AddToAdkharSheetView(store: childStore)
+        .rizqSheetChrome()
     }
   }
 
@@ -283,8 +283,6 @@ struct DuaReferenceSheetView: View {
 
   private var ctaButton: some View {
     VStack(spacing: 0) {
-      Divider()
-
       Button {
         store.send(.addToAdkharTapped)
       } label: {
@@ -309,10 +307,12 @@ struct DuaReferenceSheetView: View {
         )
       }
       .disabled(store.isAlreadyInAdkhar)
-      .padding(.horizontal, 24)
-      .padding(.vertical, 16)
+      .padding(RIZQSpacing.md)
     }
-    .background(Color.rizqCard)
+    // Floating glass bar, same shape as the tab bar. Content scrolls beneath it.
+    .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    .padding(.horizontal, RIZQSpacing.md)
+    .padding(.bottom, RIZQSpacing.xs)
   }
 
   // MARK: - Helpers
