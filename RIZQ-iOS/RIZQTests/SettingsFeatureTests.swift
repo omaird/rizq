@@ -371,4 +371,163 @@ final class SettingsFeatureTests: XCTestCase {
       $0.successMessage = nil
     }
   }
+
+  // MARK: - Delete Account Tests
+
+  func testDeleteAccountTappedShowsConfirmAlert() async {
+    let store = TestStore(initialState: SettingsFeature.State()) {
+      SettingsFeature()
+    }
+
+    await store.send(.deleteAccountTapped) {
+      $0.showingDeleteAccountAlert = true
+    }
+  }
+
+  func testCancelDeleteAccountDeletesNothing() async {
+    var initialState = SettingsFeature.State()
+    initialState.showingDeleteAccountAlert = true
+
+    // accountDeletionClient is left unimplemented: the test fails if it is called.
+    let store = TestStore(initialState: initialState) {
+      SettingsFeature()
+    }
+
+    await store.send(.cancelDeleteAccount) {
+      $0.showingDeleteAccountAlert = false
+    }
+  }
+
+  func testConfirmDeleteAccountSuccessSignsOut() async {
+    var initialState = SettingsFeature.State()
+    initialState.user = makeUser()
+    initialState.profile = makeProfile()
+    initialState.linkedAccounts = [
+      LinkedAccount(id: "g", provider: .google, providerAccountId: "g-1", createdAt: fixedDate)
+    ]
+    initialState.showingDeleteAccountAlert = true
+
+    let deleteCalls = LockIsolated(0)
+    let store = TestStore(initialState: initialState) {
+      SettingsFeature()
+    } withDependencies: {
+      $0.accountDeletionClient.deleteAccount = {
+        deleteCalls.withValue { $0 += 1 }
+      }
+    }
+
+    await store.send(.confirmDeleteAccount) {
+      $0.showingDeleteAccountAlert = false
+      $0.isDeletingAccount = true
+    }
+    await store.receive(\.accountDeleted) {
+      $0.isDeletingAccount = false
+      $0.user = nil
+      $0.profile = nil
+      $0.linkedAccounts = []
+    }
+    // Same exit as sign out: AppFeature listens for this and shows the auth screen.
+    await store.receive(\.signedOut)
+    XCTAssertEqual(deleteCalls.value, 1)
+  }
+
+  func testConfirmDeleteAccountIgnoredWhileDeleting() async {
+    var initialState = SettingsFeature.State()
+    initialState.isDeletingAccount = true
+    initialState.showingDeleteAccountAlert = true
+
+    // accountDeletionClient is left unimplemented: a second call would fail the test.
+    let store = TestStore(initialState: initialState) {
+      SettingsFeature()
+    }
+
+    await store.send(.confirmDeleteAccount) {
+      $0.showingDeleteAccountAlert = false
+    }
+  }
+
+  func testDeleteAccountRequiresRecentLoginAsksToSignInAgain() async {
+    var initialState = SettingsFeature.State()
+    initialState.user = makeUser()
+    initialState.profile = makeProfile()
+
+    let signOutCalls = LockIsolated(0)
+    let store = TestStore(initialState: initialState) {
+      SettingsFeature()
+    } withDependencies: {
+      $0.accountDeletionClient.deleteAccount = {
+        throw RIZQAuthError.requiresRecentLogin
+      }
+      $0.authClient.signOut = {
+        signOutCalls.withValue { $0 += 1 }
+      }
+    }
+
+    await store.send(.confirmDeleteAccount) {
+      $0.isDeletingAccount = true
+    }
+    // Nothing was deleted: user and profile stay, and a prompt is shown.
+    await store.receive(\.deleteAccountRequiresRecentLogin) {
+      $0.isDeletingAccount = false
+      $0.showingReauthRequiredAlert = true
+    }
+
+    await store.send(.confirmReauthSignOut) {
+      $0.showingReauthRequiredAlert = false
+    }
+    await store.receive(\.confirmSignOut)
+    await store.receive(\.signedOut)
+    XCTAssertEqual(signOutCalls.value, 1)
+  }
+
+  func testCancelReauthKeepsUserSignedIn() async {
+    var initialState = SettingsFeature.State()
+    initialState.showingReauthRequiredAlert = true
+
+    let store = TestStore(initialState: initialState) {
+      SettingsFeature()
+    }
+
+    await store.send(.cancelReauth) {
+      $0.showingReauthRequiredAlert = false
+    }
+  }
+
+  func testDeleteAccountFailureShowsError() async {
+    var initialState = SettingsFeature.State()
+    initialState.user = makeUser()
+
+    let store = TestStore(initialState: initialState) {
+      SettingsFeature()
+    } withDependencies: {
+      $0.accountDeletionClient.deleteAccount = {
+        throw RIZQAuthError.networkError("offline")
+      }
+    }
+
+    await store.send(.confirmDeleteAccount) {
+      $0.isDeletingAccount = true
+    }
+    await store.receive(\.deleteAccountFailed) {
+      $0.isDeletingAccount = false
+      $0.errorMessage = "Could not delete your account. Network error: offline"
+    }
+  }
+
+  func testDeleteAccountCancelledSignInShowsNoError() async {
+    let store = TestStore(initialState: SettingsFeature.State()) {
+      SettingsFeature()
+    } withDependencies: {
+      $0.accountDeletionClient.deleteAccount = {
+        throw RIZQAuthError.oauthCancelled
+      }
+    }
+
+    await store.send(.confirmDeleteAccount) {
+      $0.isDeletingAccount = true
+    }
+    await store.receive(\.deleteAccountCancelled) {
+      $0.isDeletingAccount = false
+    }
+  }
 }
