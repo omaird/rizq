@@ -836,7 +836,11 @@ public actor FirebaseAdminService: AdminServiceProtocol {
       streak: data["streak"] as? Int ?? 0,
       totalXp: data["totalXp"] as? Int ?? 0,
       level: data["level"] as? Int ?? 1,
-      lastActiveDate: (data["lastActiveDate"] as? Timestamp)?.dateValue(),
+      // Contract: a local-day string. Old iOS builds wrote a Timestamp.
+      lastActiveDate: StreakRule.lastActiveDate(
+        string: data["lastActiveDate"] as? String,
+        instant: (data["lastActiveDate"] as? Timestamp)?.dateValue()
+      ),
       isAdmin: data["isAdmin"] as? Bool ?? false,
       isPremium: data["isPremium"] as? Bool ?? false,
       createdAt: (data["createdAt"] as? Timestamp)?.dateValue() ?? Date(),

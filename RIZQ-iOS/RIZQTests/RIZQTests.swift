@@ -157,6 +157,8 @@ final class RIZQTests: XCTestCase {
       HomeFeature()
     } withDependencies: {
       $0.continuousClock = ImmediateClock()
+      $0.date.now = Date()
+      $0.calendar = .current
     }
 
     // Use non-exhaustive testing since profileLoaded now triggers evaluateAchievements
@@ -196,6 +198,8 @@ final class RIZQTests: XCTestCase {
       HomeFeature()
     } withDependencies: {
       $0.continuousClock = clock
+      $0.date.now = Date()
+      $0.calendar = .current
     }
 
     // Use non-exhaustive since profileLoaded triggers evaluateAchievements
@@ -240,6 +244,8 @@ final class RIZQTests: XCTestCase {
       HomeFeature()
     } withDependencies: {
       $0.continuousClock = ImmediateClock()
+      $0.date.now = Date()
+      $0.calendar = .current
     }
 
     // Use non-exhaustive since profileLoaded triggers evaluateAchievements

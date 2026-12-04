@@ -92,7 +92,7 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
   }()
 
   private func dateString(from date: Date) -> String {
-    Self.dateFormatter.string(from: date)
+    StreakRule.dayString(from: date)
   }
 
   // MARK: - User Profile Operations
@@ -194,18 +194,12 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
     let newLevel = LevelCalculator.calculateLevel(from: newTotalXp)
 
     // Update streak based on last active date
-    let today = dateString(from: Date())
-    let lastActive = profile.lastActiveDate.map { dateString(from: $0) }
-    var newStreak = profile.streak
-
-    if lastActive != today {
-      let yesterday = dateString(from: Date().addingTimeInterval(-86400))
-      if lastActive == yesterday {
-        newStreak += 1
-      } else {
-        newStreak = 1
-      }
-    }
+    let now = Date()
+    let newStreak = StreakRule.nextStreak(
+      stored: profile.streak,
+      lastActive: profile.lastActiveDate,
+      now: now
+    )
 
     let updatedProfile = UserProfile(
       id: profile.id,
@@ -214,10 +208,10 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
       streak: newStreak,
       totalXp: newTotalXp,
       level: newLevel,
-      lastActiveDate: Date(),
+      lastActiveDate: now,
       isAdmin: profile.isAdmin,
       createdAt: profile.createdAt,
-      updatedAt: Date()
+      updatedAt: now
     )
 
     return try await updateUserProfile(updatedProfile)
@@ -489,7 +483,11 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
       streak: data["streak"] as? Int ?? 0,
       totalXp: data["totalXp"] as? Int ?? 0,
       level: data["level"] as? Int ?? 1,
-      lastActiveDate: (data["lastActiveDate"] as? Timestamp)?.dateValue(),
+      // Contract: a local-day string. Old iOS builds wrote a Timestamp.
+      lastActiveDate: StreakRule.lastActiveDate(
+        string: data["lastActiveDate"] as? String,
+        instant: (data["lastActiveDate"] as? Timestamp)?.dateValue()
+      ),
       isAdmin: data["isAdmin"] as? Bool ?? false,
       createdAt: (data["createdAt"] as? Timestamp)?.dateValue() ?? Date(),
       updatedAt: (data["updatedAt"] as? Timestamp)?.dateValue() ?? Date()
@@ -512,7 +510,8 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
     }
 
     if let lastActiveDate = profile.lastActiveDate {
-      doc["lastActiveDate"] = Timestamp(date: lastActiveDate)
+      // Contract (docs/DATA-CONTRACT.md): `yyyy-MM-dd`, the user's local day.
+      doc["lastActiveDate"] = StreakRule.dayString(from: lastActiveDate)
     }
 
     return doc
