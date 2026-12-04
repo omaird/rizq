@@ -2,11 +2,11 @@ import { useState, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, RotateCcw, Eye, EyeOff, ChevronRight, Sparkles } from "lucide-react";
 import {
-  Sheet,
-  SheetContent,
+  GlassSheet,
+  GlassSheetContent,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui/sheet";
+} from "@/components/glass";
 import { Button } from "@/components/ui/button";
 import { useDailyActivity, useUserProgress } from "@/hooks/useActivity";
 import { useUserHabits } from "@/hooks/useUserHabits";
@@ -117,14 +117,8 @@ export function QuickPracticeSheet({
   const duaHasContext = hasContext(dua);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className={cn(
-          "h-[90vh] rounded-t-[24px] border-t-2 border-primary/20",
-          "bg-gradient-to-b from-card to-background"
-        )}
-      >
+    <GlassSheet open={open} onOpenChange={onOpenChange}>
+      <GlassSheetContent className="h-[90vh]">
         {/* Islamic pattern overlay */}
         <div className="absolute inset-0 islamic-pattern opacity-20 pointer-events-none rounded-t-[24px]" />
 
@@ -221,7 +215,7 @@ export function QuickPracticeSheet({
             <RippleEffect
               className={cn(
                 "rounded-islamic overflow-hidden cursor-pointer select-none",
-                "bg-card/50 border-2 shadow-soft transition-all duration-200",
+                "bg-card border-2 shadow-soft transition-all duration-200",
                 showCompleted
                   ? "border-primary/30"
                   : "border-primary/10 active:scale-[0.99]"
@@ -251,7 +245,7 @@ export function QuickPracticeSheet({
             <AnimatePresence>
               {showTransliteration && dua.transliteration && (
                 <motion.p
-                  className="mt-4 text-center text-lg italic text-muted-foreground"
+                  className="mt-4 text-center text-lg italic text-glass-ink"
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
@@ -264,12 +258,12 @@ export function QuickPracticeSheet({
 
             {/* Divider */}
             <div className="islamic-divider my-4">
-              <span className="text-primary/40">✦</span>
+              <span className="text-glass-ink/50">✦</span>
             </div>
 
             {/* Translation */}
             <motion.p
-              className="text-center text-sm text-foreground/80 leading-relaxed"
+              className="text-center text-sm text-foreground leading-relaxed"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.3 }}
@@ -347,7 +341,7 @@ export function QuickPracticeSheet({
                     >
                       {tapCount}
                     </motion.span>
-                    <span className="text-lg text-muted-foreground">
+                    <span className="text-lg text-glass-ink">
                       /{dua.repetitions}
                     </span>
                   </div>
@@ -356,7 +350,7 @@ export function QuickPracticeSheet({
 
               {/* Status text */}
               <motion.p
-                className="mt-4 text-sm text-muted-foreground"
+                className="mt-4 text-sm text-foreground"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.4 }}
@@ -371,7 +365,7 @@ export function QuickPracticeSheet({
               {/* XP badge */}
                     {!showCompleted && (
                       <motion.div
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-gold-soft/20 border border-gold-soft/30 px-3 py-1.5 text-sm font-medium text-primary"
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-full glass-sand-chip px-3 py-1.5 text-sm font-medium text-glass-ink"
                         initial={{ opacity: 0, scale: 0.8 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ delay: 0.5 }}
@@ -456,7 +450,7 @@ export function QuickPracticeSheet({
             </div>
           </motion.div>
         </div>
-      </SheetContent>
-    </Sheet>
+      </GlassSheetContent>
+    </GlassSheet>
   );
 }

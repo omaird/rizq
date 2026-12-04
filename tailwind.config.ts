@@ -72,6 +72,8 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        // Accent text colour that is safe on sand glass (light: mocha, dark: light gold)
+        "glass-ink": "hsl(var(--glass-ink-accent))",
         // Named design tokens for direct use
         sand: {
           warm: '#D4A574',
@@ -201,6 +203,19 @@ export default {
           "0%, 100%": { transform: "scale(1)" },
           "50%": { transform: "scale(0.95)" },
         },
+        // Dawn light backdrop: slow drift, transform only
+        "dawn-drift-a": {
+          "0%": { transform: "translate3d(0, 0, 0)" },
+          "100%": { transform: "translate3d(-6vmax, 5vmax, 0)" },
+        },
+        "dawn-drift-b": {
+          "0%": { transform: "translate3d(0, 0, 0)" },
+          "100%": { transform: "translate3d(6vmax, -4vmax, 0)" },
+        },
+        "dawn-drift-c": {
+          "0%": { transform: "translate3d(0, 0, 0)" },
+          "100%": { transform: "translate3d(-5vmax, -6vmax, 0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -223,6 +238,10 @@ export default {
         "slide-up": "slide-up-fade 400ms ease-out",
         "fade-in": "fade-in 300ms ease-out forwards",
         "xp-pop": "xp-pop 500ms ease-out",
+        // Ambient backdrop
+        "dawn-drift-a": "dawn-drift-a 48s ease-in-out infinite alternate",
+        "dawn-drift-b": "dawn-drift-b 62s ease-in-out infinite alternate",
+        "dawn-drift-c": "dawn-drift-c 75s ease-in-out infinite alternate",
       },
     },
   },

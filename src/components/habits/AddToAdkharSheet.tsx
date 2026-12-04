@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { Sun, Clock, Moon, Check, Plus, Sparkles } from "lucide-react";
 import {
-  Sheet,
-  SheetContent,
+  GlassSheet,
+  GlassSheetContent,
   SheetHeader,
   SheetTitle,
   SheetDescription,
-} from "@/components/ui/sheet";
+} from "@/components/glass";
 import { Button } from "@/components/ui/button";
 import { useUserHabits } from "@/hooks/useUserHabits";
 import { useToast } from "@/hooks/use-toast";
@@ -105,14 +105,11 @@ export function AddToAdkharSheet({
   if (!dua) return null;
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="rounded-t-3xl border-t-2 border-primary/20"
-      >
+    <GlassSheet open={open} onOpenChange={onOpenChange}>
+      <GlassSheetContent>
         <SheetHeader className="pb-2">
           <SheetTitle className="text-lg">Add to Daily Adkhar</SheetTitle>
-          <SheetDescription className="text-sm">
+          <SheetDescription className="text-sm text-glass-ink">
             {dua.title}
           </SheetDescription>
         </SheetHeader>
@@ -126,7 +123,7 @@ export function AddToAdkharSheet({
             <p className="font-medium text-foreground">
               Already in your Daily Adkhar
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-sm text-glass-ink">
               This dua is already part of your daily routine
             </p>
             <Button
@@ -140,7 +137,7 @@ export function AddToAdkharSheet({
         ) : (
           <div className="pb-6 pt-4">
             {/* Prompt */}
-            <p className="mb-4 text-sm text-muted-foreground">
+            <p className="mb-4 text-sm text-foreground">
               When would you like to practice this dua?
             </p>
 
@@ -158,10 +155,10 @@ export function AddToAdkharSheet({
                       "border-2 transition-all duration-200",
                       "hover:scale-[1.02] active:scale-[0.98]",
                       isSelected
-                        ? "border-primary bg-primary/5"
+                        ? "border-primary bg-card"
                         : isRecommended
                         ? "border-blue-400 bg-blue-50 dark:bg-blue-950/30"
-                        : "border-transparent bg-muted/50 hover:bg-muted"
+                        : "border-border bg-card hover:bg-secondary"
                     )}
                   >
                     {/* Recommended Badge */}
@@ -211,7 +208,7 @@ export function AddToAdkharSheet({
             </Button>
           </div>
         )}
-      </SheetContent>
-    </Sheet>
+      </GlassSheetContent>
+    </GlassSheet>
   );
 }
