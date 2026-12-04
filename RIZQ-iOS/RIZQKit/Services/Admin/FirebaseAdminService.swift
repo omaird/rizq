@@ -587,47 +587,6 @@ public actor FirebaseAdminService: AdminServiceProtocol {
     return try mapDocumentToUserProfile(updatedData, userId: userId)
   }
 
-  public func deleteUserAdmin(userId: String) async throws {
-    logger.info("Deleting user \(userId) and all associated data")
-
-    let batch = db.batch()
-
-    // Delete user activity dates subcollection
-    let activityDatesSnapshot = try await db.collection(userActivityCollection)
-      .document(userId)
-      .collection("dates")
-      .getDocuments()
-
-    for doc in activityDatesSnapshot.documents {
-      batch.deleteDocument(doc.reference)
-    }
-
-    // Delete user activity document
-    let activityRef = db.collection(userActivityCollection).document(userId)
-    batch.deleteDocument(activityRef)
-
-    // Delete user progress duas subcollection
-    let progressDuasSnapshot = try await db.collection(userProgressCollection)
-      .document(userId)
-      .collection("duas")
-      .getDocuments()
-
-    for doc in progressDuasSnapshot.documents {
-      batch.deleteDocument(doc.reference)
-    }
-
-    // Delete user progress document
-    let progressRef = db.collection(userProgressCollection).document(userId)
-    batch.deleteDocument(progressRef)
-
-    // Delete user profile
-    let profileRef = db.collection(userProfilesCollection).document(userId)
-    batch.deleteDocument(profileRef)
-
-    try await batch.commit()
-    logger.info("Deleted user \(userId) and all associated data")
-  }
-
   // MARK: - Helper Methods
 
   private func fetchMaxId(collection: String) async throws -> Int {
