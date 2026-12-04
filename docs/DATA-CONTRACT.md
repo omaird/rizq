@@ -166,6 +166,13 @@ Sync:
   `routines_migrated_<uid>`). If the server already has a doc, the server
   wins and nothing is uploaded. So a second account on the same device never
   inherits the first account's routine.
+- Known limit: the old web key `rizq_user_habits` is not per user. On a
+  browser shared by two accounts, the first account to sign in after the
+  update receives it (then the key is removed). Accepted: old builds had one
+  routine per browser.
+- A routine that could not be loaded (no server answer and no cache) is shown
+  empty but cannot be changed until it loads, so a whole-doc write cannot wipe
+  the routine saved on another device.
 - A change made offline or while the cloud is paused is kept in the cache with
   a "dirty" flag and sent (the whole doc) when the cloud is back.
 - Daily completion ticks are NOT stored here. "Done today" comes from
