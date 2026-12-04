@@ -3,6 +3,9 @@ import FirebaseAuth
 import FirebaseCore
 import GoogleSignIn
 import AuthenticationServices
+import os
+
+private let logger = Logger(subsystem: "com.rizq.app", category: "FirebaseAuth")
 
 // MARK: - Firebase Auth Service
 
@@ -189,7 +192,11 @@ public actor FirebaseAuthService: AuthServiceProtocol {
     // Step 3: Apple token. Best effort: a failure here must not leave the
     // account half deleted.
     if let appleAuthorizationCode {
-      try? await Auth.auth().revokeToken(withAuthorizationCode: appleAuthorizationCode)
+      do {
+        try await Auth.auth().revokeToken(withAuthorizationCode: appleAuthorizationCode)
+      } catch {
+        logger.error("Apple token revocation failed: \(error.localizedDescription, privacy: .public)")
+      }
     }
 
     // Step 4: auth user
