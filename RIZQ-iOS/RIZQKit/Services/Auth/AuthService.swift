@@ -26,6 +26,17 @@ public protocol AuthServiceProtocol: Sendable {
   func linkAccount(provider: AuthProvider, presentingWindow: ASPresentationAnchor?) async throws -> LinkedAccount
   func unlinkAccount(provider: AuthProvider) async throws
 
+  // Account Deletion
+  /// Permanently deletes the signed-in account.
+  /// `deleteUserData` receives the user ID and must remove the user's data.
+  /// It runs only after the sign-in is known to be recent, and before the
+  /// auth user is removed (the data rules need a signed-in owner).
+  /// Throws `RIZQAuthError.requiresRecentLogin` when the user must sign in again.
+  func deleteAccount(
+    presentingWindow: ASPresentationAnchor?,
+    deleteUserData: @Sendable (String) async throws -> Void
+  ) async throws
+
   // Stored credentials
   func restoreSession() -> (user: AuthUser, session: AuthSession)?
   func clearStoredCredentials()
@@ -124,6 +135,16 @@ public actor MockAuthService: AuthServiceProtocol {
 
   public func unlinkAccount(provider: AuthProvider) async throws {
     // No-op
+  }
+
+  public func deleteAccount(
+    presentingWindow: ASPresentationAnchor?,
+    deleteUserData: @Sendable (String) async throws -> Void
+  ) async throws {
+    guard let user = mockUser else { throw AuthError.sessionExpired }
+    try await deleteUserData(user.id)
+    mockUser = nil
+    mockSession = nil
   }
 
   public nonisolated func restoreSession() -> (user: AuthUser, session: AuthSession)? {

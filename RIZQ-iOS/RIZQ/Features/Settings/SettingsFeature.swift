@@ -38,6 +38,10 @@ struct SettingsFeature {
     var providerToUnlink: AuthProvider? = nil
     var showingResetProgressAlert: Bool = false
     var isResettingProgress: Bool = false
+    var showingDeleteAccountAlert: Bool = false
+    var isDeletingAccount: Bool = false
+    /// Shown when Firebase needs a fresh sign-in before it deletes the account.
+    var showingReauthRequiredAlert: Bool = false
 
     // Error & Success
     var errorMessage: String? = nil
@@ -111,6 +115,17 @@ struct SettingsFeature {
     case progressReset(UserProfile)
     case resetProgressFailed(String)
 
+    // Delete Account
+    case deleteAccountTapped
+    case confirmDeleteAccount
+    case cancelDeleteAccount
+    case accountDeleted
+    case deleteAccountFailed(String)
+    case deleteAccountCancelled
+    case deleteAccountRequiresRecentLogin
+    case confirmReauthSignOut
+    case cancelReauth
+
     // Sign Out
     case signOutTapped
     case confirmSignOut
@@ -128,6 +143,7 @@ struct SettingsFeature {
   @Dependency(\.continuousClock) var clock
   @Dependency(\.authClient) var authClient
   @Dependency(\.firestoreUserClient) var firestoreUserClient
+  @Dependency(\.accountDeletionClient) var accountDeletionClient
 
   var body: some ReducerOf<Self> {
     BindingReducer()
@@ -381,6 +397,68 @@ struct SettingsFeature {
       case .resetProgressFailed(let message):
         state.isResettingProgress = false
         state.errorMessage = message
+        return .none
+
+      // MARK: - Delete Account
+
+      case .deleteAccountTapped:
+        guard !state.isDeletingAccount else { return .none }
+        state.showingDeleteAccountAlert = true
+        return .none
+
+      case .cancelDeleteAccount:
+        state.showingDeleteAccountAlert = false
+        return .none
+
+      case .confirmDeleteAccount:
+        state.showingDeleteAccountAlert = false
+        guard !state.isDeletingAccount else { return .none }
+        state.isDeletingAccount = true
+        state.errorMessage = nil
+        return .run { [accountDeletionClient] send in
+          do {
+            try await accountDeletionClient.deleteAccount()
+            await send(.accountDeleted)
+          } catch RIZQAuthError.requiresRecentLogin {
+            await send(.deleteAccountRequiresRecentLogin)
+          } catch RIZQAuthError.oauthCancelled {
+            await send(.deleteAccountCancelled)
+          } catch let error as RIZQAuthError {
+            await send(.deleteAccountFailed(error.localizedDescription))
+          } catch {
+            await send(.deleteAccountFailed(error.localizedDescription))
+          }
+        }
+
+      case .accountDeleted:
+        state.isDeletingAccount = false
+        state.user = nil
+        state.profile = nil
+        state.linkedAccounts = []
+        // Same exit as sign out: the parent reducer shows the auth screen.
+        return .send(.signedOut)
+
+      case .deleteAccountFailed(let message):
+        state.isDeletingAccount = false
+        state.errorMessage = "Could not delete your account. \(message)"
+        return .none
+
+      case .deleteAccountCancelled:
+        state.isDeletingAccount = false
+        return .none
+
+      case .deleteAccountRequiresRecentLogin:
+        // Nothing was deleted. Firebase wants a fresh sign-in first.
+        state.isDeletingAccount = false
+        state.showingReauthRequiredAlert = true
+        return .none
+
+      case .confirmReauthSignOut:
+        state.showingReauthRequiredAlert = false
+        return .send(.confirmSignOut)
+
+      case .cancelReauth:
+        state.showingReauthRequiredAlert = false
         return .none
 
       // MARK: - Sign Out

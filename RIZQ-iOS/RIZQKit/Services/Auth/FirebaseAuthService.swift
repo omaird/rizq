@@ -108,39 +108,10 @@ public actor FirebaseAuthService: AuthServiceProtocol {
 
   @MainActor
   private func signInWithApple(presentingWindow: ASPresentationAnchor?) async throws -> AuthResponse {
-    let nonce = randomNonceString()
-
-    let appleIDProvider = ASAuthorizationAppleIDProvider()
-    let request = appleIDProvider.createRequest()
-    request.requestedScopes = [.fullName, .email]
-    request.nonce = sha256(nonce)
-
-    let authorizationController = ASAuthorizationController(authorizationRequests: [request])
-    let delegate = AppleSignInDelegate()
-    authorizationController.delegate = delegate
-
-    if let anchor = presentingWindow {
-      let contextProvider = ApplePresentationContextProvider(anchor: anchor)
-      authorizationController.presentationContextProvider = contextProvider
-    }
-
-    authorizationController.performRequests()
-
-    let credential = try await delegate.waitForCredential()
-
-    guard let appleIDToken = credential.identityToken,
-          let idTokenString = String(data: appleIDToken, encoding: .utf8) else {
-      throw RIZQAuthError.oauthFailed("Unable to get Apple ID token")
-    }
-
-    let firebaseCredential = OAuthProvider.appleCredential(
-      withIDToken: idTokenString,
-      rawNonce: nonce,
-      fullName: credential.fullName
-    )
+    let authorization = try await performAppleAuthorization(presentingWindow: presentingWindow)
 
     do {
-      let authResult = try await Auth.auth().signIn(with: firebaseCredential)
+      let authResult = try await Auth.auth().signIn(with: authorization.credential)
       let authResponse = try await mapFirebaseUserToAuthResponse(authResult.user)
       try saveAuthState(authResponse)
       return authResponse
@@ -160,6 +131,83 @@ public actor FirebaseAuthService: AuthServiceProtocol {
       keychain.clearAll()
       throw RIZQAuthError.unknown(error.localizedDescription)
     }
+  }
+
+  // MARK: - Account Deletion
+
+  /// Firebase accepts account deletion only for a short time after sign-in
+  /// (about five minutes). Stay under that limit.
+  private static let recentSignInWindow: TimeInterval = 4 * 60
+
+  /// Deletes the signed-in account and its data (App Store Guideline 5.1.1(v)).
+  ///
+  /// Order matters:
+  /// 1. Make sure the sign-in is recent. If not, sign in again here (Apple,
+  ///    Google) or throw `requiresRecentLogin` (email). Nothing is deleted yet.
+  /// 2. Delete the user's data, while the user is still signed in.
+  /// 3. Revoke the Apple token (Apple requires this for Sign in with Apple).
+  /// 4. Delete the Firebase Auth user and clear local credentials.
+  public func deleteAccount(
+    presentingWindow: ASPresentationAnchor?,
+    deleteUserData: @Sendable (String) async throws -> Void
+  ) async throws {
+    guard let user = Auth.auth().currentUser else {
+      throw RIZQAuthError.sessionExpired
+    }
+
+    let providerIDs = Set(user.providerData.map(\.providerID))
+    var appleAuthorizationCode: String?
+
+    // Step 1: recent sign-in
+    do {
+      if providerIDs.contains("apple.com") {
+        // Always ask Apple again: it gives the code needed to revoke the token.
+        let authorization = try await performAppleAuthorization(presentingWindow: presentingWindow)
+        try await user.reauthenticate(with: authorization.credential)
+        appleAuthorizationCode = authorization.authorizationCode
+      } else if !Self.isRecentSignIn(user.metadata.lastSignInDate) {
+        guard providerIDs.contains(GoogleAuthProviderID) else {
+          throw RIZQAuthError.requiresRecentLogin
+        }
+        let credential = try await getGoogleCredential(presentingWindow: presentingWindow)
+        try await user.reauthenticate(with: credential)
+      }
+    } catch let error as RIZQAuthError {
+      throw error
+    } catch let error as GIDSignInError {
+      if error.code == .canceled {
+        throw RIZQAuthError.oauthCancelled
+      }
+      throw RIZQAuthError.oauthFailed(error.localizedDescription)
+    } catch let error as NSError {
+      throw mapFirebaseError(error)
+    }
+
+    // Step 2: user data (needs the signed-in owner)
+    try await deleteUserData(user.uid)
+
+    // Step 3: Apple token. Best effort: a failure here must not leave the
+    // account half deleted.
+    if let appleAuthorizationCode {
+      try? await Auth.auth().revokeToken(withAuthorizationCode: appleAuthorizationCode)
+    }
+
+    // Step 4: auth user
+    do {
+      try await user.delete()
+    } catch let error as NSError {
+      throw mapFirebaseError(error)
+    }
+
+    GIDSignIn.sharedInstance.signOut()
+    // restoreSession() falls back to the keychain, so it must be empty.
+    keychain.clearAll()
+  }
+
+  /// True when the last sign-in is inside the window Firebase accepts.
+  static func isRecentSignIn(_ lastSignInDate: Date?, now: Date = Date()) -> Bool {
+    guard let lastSignInDate else { return false }
+    return now.timeIntervalSince(lastSignInDate) < recentSignInWindow
   }
 
   // MARK: - Session Management
@@ -360,6 +408,8 @@ public actor FirebaseAuthService: AuthServiceProtocol {
       return .userNotFound
     case .userTokenExpired, .invalidUserToken:
       return .sessionExpired
+    case .requiresRecentLogin:
+      return .requiresRecentLogin
     case .networkError:
       return .networkError(error.localizedDescription)
     default:
@@ -418,6 +468,22 @@ public actor FirebaseAuthService: AuthServiceProtocol {
 
   @MainActor
   private func getAppleCredential(presentingWindow: ASPresentationAnchor?) async throws -> AuthCredential {
+    try await performAppleAuthorization(presentingWindow: presentingWindow).credential
+  }
+
+  /// Result of one Sign in with Apple request.
+  private struct AppleAuthorization {
+    /// Firebase credential built from the Apple ID token.
+    let credential: AuthCredential
+    /// One-time code. Needed to revoke the Apple token on account deletion.
+    let authorizationCode: String?
+  }
+
+  /// Shows the Sign in with Apple sheet and returns a Firebase credential.
+  /// The controller, its delegate and the presentation provider are kept
+  /// alive until the request ends: the controller holds them weakly.
+  @MainActor
+  private func performAppleAuthorization(presentingWindow: ASPresentationAnchor?) async throws -> AppleAuthorization {
     let nonce = randomNonceString()
 
     let appleIDProvider = ASAuthorizationAppleIDProvider()
@@ -429,25 +495,26 @@ public actor FirebaseAuthService: AuthServiceProtocol {
     let delegate = AppleSignInDelegate()
     authorizationController.delegate = delegate
 
-    if let anchor = presentingWindow {
-      let contextProvider = ApplePresentationContextProvider(anchor: anchor)
-      authorizationController.presentationContextProvider = contextProvider
-    }
+    let contextProvider = presentingWindow.map { ApplePresentationContextProvider(anchor: $0) }
+    authorizationController.presentationContextProvider = contextProvider
 
-    authorizationController.performRequests()
-
-    let credential = try await delegate.waitForCredential()
+    // Keep the controller and the provider alive until the request ends.
+    defer { withExtendedLifetime((authorizationController, contextProvider)) {} }
+    let credential = try await delegate.requestCredential(using: authorizationController)
 
     guard let appleIDToken = credential.identityToken,
           let idTokenString = String(data: appleIDToken, encoding: .utf8) else {
       throw RIZQAuthError.oauthFailed("Unable to get Apple ID token")
     }
 
-    return OAuthProvider.appleCredential(
+    let firebaseCredential = OAuthProvider.appleCredential(
       withIDToken: idTokenString,
       rawNonce: nonce,
       fullName: credential.fullName
     )
+
+    let authorizationCode = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+    return AppleAuthorization(credential: firebaseCredential, authorizationCode: authorizationCode)
   }
 
   // MARK: - Nonce Helpers
@@ -480,25 +547,33 @@ public actor FirebaseAuthService: AuthServiceProtocol {
 private final class AppleSignInDelegate: NSObject, ASAuthorizationControllerDelegate {
   private var continuation: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>?
 
-  func waitForCredential() async throws -> ASAuthorizationAppleIDCredential {
+  /// Starts the request and waits for the result.
+  /// The continuation is stored before the request starts, so no callback is lost.
+  func requestCredential(using controller: ASAuthorizationController) async throws -> ASAuthorizationAppleIDCredential {
     try await withCheckedThrowingContinuation { continuation in
       self.continuation = continuation
+      controller.performRequests()
     }
+  }
+
+  private func finish(with result: Result<ASAuthorizationAppleIDCredential, Error>) {
+    continuation?.resume(with: result)
+    continuation = nil
   }
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
     guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-      continuation?.resume(throwing: RIZQAuthError.oauthFailed("Invalid Apple credential"))
+      finish(with: .failure(RIZQAuthError.oauthFailed("Invalid Apple credential")))
       return
     }
-    continuation?.resume(returning: credential)
+    finish(with: .success(credential))
   }
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
     if let authError = error as? ASAuthorizationError, authError.code == .canceled {
-      continuation?.resume(throwing: RIZQAuthError.oauthCancelled)
+      finish(with: .failure(RIZQAuthError.oauthCancelled))
     } else {
-      continuation?.resume(throwing: RIZQAuthError.oauthFailed(error.localizedDescription))
+      finish(with: .failure(RIZQAuthError.oauthFailed(error.localizedDescription)))
     }
   }
 }
