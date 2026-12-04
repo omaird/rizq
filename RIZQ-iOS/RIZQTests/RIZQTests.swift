@@ -296,6 +296,8 @@ final class RIZQTests: XCTestCase {
     } withDependencies: {
       $0.continuousClock = ImmediateClock()
       $0.firestoreUserClient = .testValue
+      $0.date.now = Date()
+      $0.calendar = .current
     }
 
     store.exhaustivity = .off
@@ -1470,17 +1472,21 @@ final class AchievementUnlockTests: XCTestCase {
       HomeFeature()
     } withDependencies: {
       $0.continuousClock = ImmediateClock()
+      $0.date.now = Date()
+      $0.calendar = .current
     }
 
     store.exhaustivity = .off
 
+    // Active today, so the stored streak is the shown streak.
     let profile = UserProfile(
       id: "test-user-123",
       userId: "test-user-123",
       displayName: "Test User",
       streak: 3,
       totalXp: 100,
-      level: 2
+      level: 2,
+      lastActiveDate: Date()
     )
 
     await store.send(.profileLoaded(profile)) {
