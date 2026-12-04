@@ -139,9 +139,98 @@ turns it into the local day of the reading device.
 
 ## `user_routines/{uid}`
 
-Not built yet. See Feature 4 of the launch plan. Today the chosen journeys and
-custom habits are on the device only (web `localStorage`, iOS `UserDefaults`).
-The web copy keys its daily completions by the local day too.
+One document per user. The chosen journeys and the custom habits. Written by
+both platforms; the whole document is written each time (last write wins).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `activeJourneyIds` | array of number (integer journey IDs), at most 50 | Journeys the user follows |
+| `customHabits` | array of map, at most 100 | Duas the user added by hand |
+| `customHabits[].id` | string | Random ID (UUID) made by the device that added it |
+| `customHabits[].duaId` | number (integer) | The dua |
+| `customHabits[].timeSlot` | string `morning` / `anytime` / `evening` | When to practise |
+| `customHabits[].sortOrder` | number (integer) | Order within the user's list |
+| `customHabits[].addedAt` | string, ISO-8601 instant | When it was added |
+| `updatedAt` | Timestamp (server time) | Last write |
+
+Rules: only the owner reads and writes; the keys are exactly these four.
+
+Sync:
+
+- One read per session (the doc), one write per change. Each device keeps a
+  per-user copy (web `localStorage` key `rizq_user_routines_<uid>`, iOS
+  `UserDefaults` key `user_routines_<uid>`). The copy is a cache only.
+- **First sign-in after the update:** if the server has no doc, the device
+  uploads its old local routine once (web `rizq_user_habits`, iOS
+  `user_habits`) and marks that it did (`rizq_routines_migrated_<uid>` /
+  `routines_migrated_<uid>`). If the server already has a doc, the server
+  wins and nothing is uploaded. So a second account on the same device never
+  inherits the first account's routine.
+- A change made offline or while the cloud is paused is kept in the cache with
+  a "dirty" flag and sent (the whole doc) when the cloud is back.
+- Daily completion ticks are NOT stored here. "Done today" comes from
+  `user_activity` plus the outbox (next section).
+
+## The completion write (the outbox)
+
+A completion is never written straight to Firestore. Both platforms put it in a
+local outbox and send all pending completions as **one `writeBatch`**, without
+a transaction and without a read. A batch is sent 3 seconds after the last
+completion, when the app goes to the background, and at start-up.
+
+Outbox item: `{ id, date (local day), duaId (integer), xp (integer), at (ms) }`.
+Web keeps it in `localStorage` key `rizq_sync_outbox`, per uid. iOS keeps it in
+`UserDefaults` key `sync_outbox_<uid>`.
+
+One batch writes, for the pending items:
+
+| Document | Write | Fields |
+|---|---|---|
+| `user_activity/{uid}/dates/{date}` (one per day in the batch) | `set(..., merge: true)` | `duasCompleted: arrayUnion(ids...)`, `xpEarned: increment(sum)`, `userId`, `date`, `updatedAt: serverTimestamp()` |
+| `user_progress/{uid}/duas/{duaId}` (one per dua in the batch) | `set(..., merge: true)` | `duaId`, `completedCount: increment(count)`, `lastCompleted: Timestamp(last item's time)`, `userId`, `updatedAt: serverTimestamp()` |
+| `user_profiles/{uid}` | `set(..., merge: true)` | `userId`, `totalXp: increment(sum)`, `level`, `streak`, `lastActiveDate`, `updatedAt: serverTimestamp()` |
+
+- `level`, `streak` and `lastActiveDate` come from the device's own profile
+  after the pending items are applied to it. `lastActiveDate` is the newest
+  item's `date`, not "today at send time". `totalXp` is exact because it uses
+  `increment`.
+- One batch adds at most **1,000 XP** (the rules cap). The outbox splits a
+  larger backlog over several batches.
+- Before sending, the items are stamped with a `batchId`. Stamped items are
+  never sent again. On success they are removed; on error the stamp is removed
+  so they are sent later. A `resource-exhausted` (quota) error pauses all cloud
+  calls for 30 minutes. A `permission-denied` error is not retried in a loop:
+  the items stay and the sync notice stays on.
+- If the app closes while a batch is in the SDK's own queue, the next start
+  waits for that queue and then drops the stamped items. If the server then
+  rejects that one batch, those completions are lost. Accepted edge.
+
+### XP is paid once per dua per local day
+
+Before a completion goes into the outbox, the app checks "done today": the
+union of today's `user_activity` doc (from the week query), the pending outbox
+items, and a per-user local record of the duas completed today on this device
+(web `rizq_completed_today_<uid>`, iOS `completed_today_<uid>`), which outlives
+a flush and an offline reload. If the dua is there, the tick is shown but no XP
+is added and nothing is queued. An iOS Adkhar untick followed by a tick does
+not pay again.
+
+**Known limit, accepted:** the same dua completed on web and on iOS inside the
+same sync gap pays twice. `increment` is not idempotent across devices, and a
+check would need a read or a transaction on the completion path, which this
+design avoids to stay inside the free quota.
+
+### Rules limits on owner writes
+
+| Document | Owner may write only these keys | Size limits |
+|---|---|---|
+| `user_profiles` | `userId`, `displayName`, `email`, `photoURL`, `streak`, `totalXp`, `level`, `lastActiveDate`, `isAdmin` (unchanged, or `false` on create), `isPremium` (unchanged), `createdAt`, `updatedAt` | `totalXp` rises by at most 1,000 per write, or is set to 0 (reset). `displayName` at most 100 characters |
+| `user_activity/.../dates/{date}` | `duasCompleted`, `xpEarned`, `userId`, `date`, `updatedAt` | `duasCompleted` at most 200 items; `xpEarned` rises by at most 1,000 per write |
+| `user_progress/.../duas/{duaId}` | `duaId`, `completedCount`, `lastCompleted`, `userId`, `updatedAt` | `completedCount` rises by at most 500 per write |
+| `user_routines/{uid}` | `activeJourneyIds`, `customHabits`, `updatedAt` (+ `userId`) | 50 journeys, 100 custom habits |
+
+Updates are checked on the keys that change, so an old document with an extra
+field is still writable.
 
 ## Known mismatches between web and iOS
 
@@ -154,10 +243,8 @@ Fixed on 2026-12-03:
 
 Still open (not fixed here; listed so nobody is surprised):
 
-4. **Profile write is not safe on iOS.** Web `addXp` is a Firestore transaction.
-   iOS `addXp` reads the profile, then writes the whole document with merge. Two
-   devices that write close together can lose XP. Owner: the cost-guard plan
-   (outbox).
+4. ~~Profile write is not safe on iOS.~~ Fixed by the outbox: both platforms
+   add XP with `increment`.
 5. **iOS re-writes fields it did not change** on every profile save: `userId`,
    `isAdmin`, `createdAt`, and `updatedAt` as a device time (web uses the server
    time). If the read missed `createdAt`, iOS writes "now" over it.
@@ -167,18 +254,13 @@ Still open (not fixed here; listed so nobody is surprised):
    know the field.
 8. **Reset progress:** web sets `lastActiveDate` to `null`; iOS deletes the
    field. Both read as "no date", so this is harmless.
-9. **Extra copy fields:** iOS writes `userId` and `date` into activity documents
-   and `userId` into progress documents; web does not. Web writes `updatedAt`
-   into both; iOS does not. No reader depends on these.
-10. **XP is paid again for a repeat of the same dua on the same day**, on both
-    platforms. `duasCompleted` has no duplicates, but `xpEarned` and `totalXp`
-    still grow. Owner: Feature 3 of the launch plan.
-11. **A completion is three separate writes** on both platforms (activity,
-    progress, profile). A failure in the middle leaves them out of step. Owner:
-    the cost-guard plan.
-12. **iOS has two copies of the completion code:** `FirestoreService.swift`
-    (used by Adkhar) and `FirebaseUserService.swift` (used by Practice and
-    Home). Both now use `StreakRule`, so they agree on dates. Owner: Feature 3.
+9. ~~Extra copy fields differ.~~ Both platforms now write the same fields (see
+   the outbox table).
+10. ~~XP is paid again for a repeat of the same dua on the same day.~~ Fixed on
+    one device (see "XP is paid once"). Across two devices inside one sync gap
+    it can still pay twice.
+11. ~~A completion is three separate writes.~~ Fixed: one batch.
+12. ~~iOS has two copies of the completion code.~~ Fixed: one path (the outbox).
 13. **Dua ID type in app code:** web keeps dua IDs as strings and converts to a
     number at the Firestore edge. iOS uses `Int` everywhere. The stored type is
     a number on both.
@@ -187,9 +269,8 @@ Still open (not fixed here; listed so nobody is surprised):
     "Friend".
 15. **Admin "active today"** compares `lastActiveDate` with the admin's local
     day. A user in another time zone can be counted a day off.
-16. **Rules do not check shapes.** `firestore.rules` lets the owner write any
-    type to any of these fields (except `isAdmin`). The contract is kept by app
-    code only.
+16. **Rules check keys and sizes, not every type.** See "Rules limits on owner
+    writes". Field types are kept by app code.
 17. **The iOS `UserProfile` model keeps `lastActiveDate` as a `Date`.** The
     string is converted at the Firestore mapping edge (noon of that local day).
     The model's `Codable` keys are still snake_case from the old Neon API; they
