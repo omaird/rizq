@@ -143,7 +143,7 @@ Scenes use the scene clock, not Framer Motion. Reason: one loop per scene, no Re
 - 2026-12-03: decided direction: redraw the mascot once as layered vector parts with pivots, drive it from one clock, make each journey picture a small living scene with ONE main action and two or three idle loops.
 - 2026-12-03: build the proof first. Do not replace any PNG and do not edit `JourneyCard`, `JourneyIconView` or any screen until the owner approves the look.
 - The art must be our own redraw of this project's own mascot. Copy no outside character.
-- **Gate 1 (the look, and eye option A or B): NOT ANSWERED YET.** Record the answer and the date here.
+- **Gate 1 passed, 2026-12-03:** the owner approved the redrawn mascot and chose **eyes A** ("Yes, eyes A"). Eyes A stays the default. Eyes B stays in the code behind the prop, unused.
 - **Gate 2 (the motion on a phone): NOT ANSWERED YET.**
 
 ### Eye options (the owner picks one)
