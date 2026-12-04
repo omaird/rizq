@@ -5,13 +5,6 @@ import RIZQKit
 
 private let logger = Logger(subsystem: "com.rizq.app", category: "ByHeart")
 
-/// One word's meaning, aligned with the splitter's tokens.
-struct ByHeartWord: Equatable, Sendable {
-  let ar: String
-  let tr: String
-  let en: String
-}
-
 /// By Heart on one dua: which words hide, the "I knew it" / "Show me" rule,
 /// peek, and the word meaning card. Child of `PracticeFeature`.
 /// State is saved on the device only (`ByHeartClient`).
@@ -22,7 +15,7 @@ struct ByHeartFeature {
     let duaId: Int
     let tokens: [ArabicWords.Token]
     /// Word meanings aligned with `tokens`, or nil (then words are not tappable).
-    let words: [ByHeartWord]?
+    let words: [DuaWord]?
     let wordsUnreviewed: Bool
     var userId: String?
     /// Debug only: a level forced for review. It wins over the stored record.
@@ -37,7 +30,7 @@ struct ByHeartFeature {
     init(
       duaId: Int,
       arabicText: String,
-      words: [ByHeartWord]?,
+      words: [DuaWord]?,
       wordsUnreviewed: Bool,
       userId: String?,
       forcedLevel: Int? = nil

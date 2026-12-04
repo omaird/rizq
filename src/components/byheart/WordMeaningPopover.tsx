@@ -1,5 +1,5 @@
 import { PopoverContent } from "@/components/ui/popover";
-import type { ProofWord } from "@/components/byheart/proofFixture";
+import type { DuaWord } from "@/types/dua";
 
 /**
  * A tap that only closes the meaning card must not count a repetition. Radix
@@ -17,7 +17,7 @@ function swallowNextPlainClick(target: EventTarget | null) {
 }
 
 interface WordMeaningPopoverProps {
-  word: ProofWord;
+  word: DuaWord;
   unreviewed: boolean;
 }
 

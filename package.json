@@ -1,5 +1,5 @@
 {
-  "name": "razzaq-app",
+  "name": "rizq-app",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -15,7 +15,10 @@
     "test:headed": "playwright test --headed",
     "test:unit": "TZ=America/Los_Angeles vitest run tests/unit",
     "test:rules": "firebase emulators:exec --only firestore --project rizq-app-c6468 'vitest run tests/rules'",
-    "test:e2e": "firebase emulators:exec --only auth,firestore --project rizq-app-c6468 'playwright test'"
+    "test:e2e": "firebase emulators:exec --only auth,firestore --project rizq-app-c6468 'playwright test'",
+    "content:build": "node scripts/build-content.cjs",
+    "content:check": "node scripts/build-content.cjs --check",
+    "prepare": "husky"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -86,11 +89,16 @@
     "firebase-admin": "^13.6.0",
     "firebase-tools": "^15.17.0",
     "globals": "^15.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",
     "vite": "^5.4.19",
     "vitest": "^4.1.6"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": "eslint"
   }
 }

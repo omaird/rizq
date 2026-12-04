@@ -28,6 +28,22 @@ public actor FirebaseAdminService: AdminServiceProtocol {
     // Firestore is accessed lazily to ensure FirebaseApp.configure() has been called
   }
 
+  // MARK: - Content Version
+
+  /// Every content write bumps `meta/content.version`, so devices know to
+  /// fetch the content again (they otherwise read the bundled copy).
+  /// A failed bump is logged, not thrown: the content write itself succeeded.
+  private func bumpContentVersion() async {
+    do {
+      try await db.collection("meta").document("content").setData([
+        "version": FieldValue.increment(Int64(1)),
+        "updatedAt": FieldValue.serverTimestamp()
+      ], merge: true)
+    } catch {
+      logger.error("Content version bump failed: \(error.localizedDescription, privacy: .public)")
+    }
+  }
+
   // MARK: - Stats
 
   public func fetchAdminStats() async throws -> AdminStats {
@@ -108,6 +124,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Created dua with ID \(newId)")
 
+    await bumpContentVersion()
     return Dua(
       id: newId,
       categoryId: input.categoryId,
@@ -151,6 +168,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Updated dua ID \(id)")
 
+    await bumpContentVersion()
     return Dua(
       id: id,
       categoryId: input.categoryId,
@@ -194,6 +212,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     try await batch.commit()
     logger.info("Deleted dua ID \(id) and associated journey_duas")
+    await bumpContentVersion()
   }
 
   // MARK: - Journeys CRUD
@@ -226,6 +245,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Created journey with ID \(newId)")
 
+    await bumpContentVersion()
     return Journey(
       id: newId,
       name: input.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -256,6 +276,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Updated journey ID \(id)")
 
+    await bumpContentVersion()
     return Journey(
       id: id,
       name: input.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -290,6 +311,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     try await batch.commit()
     logger.info("Deleted journey ID \(id) and associated journey_duas")
+    await bumpContentVersion()
   }
 
   // MARK: - Journey Duas
@@ -326,6 +348,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     try await docRef.setData(data)
     logger.info("Added dua \(duaId) to journey \(journeyId)")
+    await bumpContentVersion()
   }
 
   public func removeDuaFromJourney(journeyId: Int, duaId: Int) async throws {
@@ -336,6 +359,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     try await docRef.delete()
     logger.info("Removed dua \(duaId) from journey \(journeyId)")
+    await bumpContentVersion()
   }
 
   public func updateJourneyDuaOrder(journeyId: Int, duaId: Int, sortOrder: Int) async throws {
@@ -346,6 +370,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     try await docRef.updateData(["sortOrder": sortOrder])
     logger.info("Updated order for dua \(duaId) in journey \(journeyId)")
+    await bumpContentVersion()
   }
 
   // MARK: - Categories CRUD
@@ -378,6 +403,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Created category with ID \(newId)")
 
+    await bumpContentVersion()
     return DuaCategory(
       id: newId,
       name: input.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -402,6 +428,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Updated category ID \(id)")
 
+    await bumpContentVersion()
     return DuaCategory(
       id: id,
       name: input.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -430,6 +457,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     try await batch.commit()
     logger.info("Deleted category ID \(id)")
+    await bumpContentVersion()
   }
 
   // MARK: - Collections CRUD
@@ -462,6 +490,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Created collection with ID \(newId)")
 
+    await bumpContentVersion()
     return DuaCollection(
       id: newId,
       name: input.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -486,6 +515,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     logger.info("Updated collection ID \(id)")
 
+    await bumpContentVersion()
     return DuaCollection(
       id: id,
       name: input.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -514,6 +544,7 @@ public actor FirebaseAdminService: AdminServiceProtocol {
 
     try await batch.commit()
     logger.info("Deleted collection ID \(id)")
+    await bumpContentVersion()
   }
 
   // MARK: - Users
@@ -585,47 +616,6 @@ public actor FirebaseAdminService: AdminServiceProtocol {
     updatedData["updatedAt"] = Timestamp(date: now)
 
     return try mapDocumentToUserProfile(updatedData, userId: userId)
-  }
-
-  public func deleteUserAdmin(userId: String) async throws {
-    logger.info("Deleting user \(userId) and all associated data")
-
-    let batch = db.batch()
-
-    // Delete user activity dates subcollection
-    let activityDatesSnapshot = try await db.collection(userActivityCollection)
-      .document(userId)
-      .collection("dates")
-      .getDocuments()
-
-    for doc in activityDatesSnapshot.documents {
-      batch.deleteDocument(doc.reference)
-    }
-
-    // Delete user activity document
-    let activityRef = db.collection(userActivityCollection).document(userId)
-    batch.deleteDocument(activityRef)
-
-    // Delete user progress duas subcollection
-    let progressDuasSnapshot = try await db.collection(userProgressCollection)
-      .document(userId)
-      .collection("duas")
-      .getDocuments()
-
-    for doc in progressDuasSnapshot.documents {
-      batch.deleteDocument(doc.reference)
-    }
-
-    // Delete user progress document
-    let progressRef = db.collection(userProgressCollection).document(userId)
-    batch.deleteDocument(progressRef)
-
-    // Delete user profile
-    let profileRef = db.collection(userProfilesCollection).document(userId)
-    batch.deleteDocument(profileRef)
-
-    try await batch.commit()
-    logger.info("Deleted user \(userId) and all associated data")
   }
 
   // MARK: - Helper Methods

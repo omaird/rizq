@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The meaning card for one Arabic word. Solid card surface: it holds Arabic.
 struct WordMeaningCard: View {
-  let word: ByHeartWord
+  let word: DuaWord
   let unreviewed: Bool
 
   var body: some View {

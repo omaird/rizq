@@ -13,13 +13,14 @@ final class ByHeartFeatureTests: XCTestCase {
     return calendar
   }()
 
-  private var dua3: Dua { SampleData.duas.first { $0.id == 3 }! }
+  /// Dua 3 from the bundled content, which carries the real `words`.
+  private var dua3: Dua { BundledContentStore().load()!.duas.first { $0.id == 3 }! }
 
   private func makeState(userId: String? = "alice", forcedLevel: Int? = nil) -> ByHeartFeature.State {
     ByHeartFeature.State(
       duaId: 3,
       arabicText: dua3.arabicText,
-      words: ByHeartProof.words,
+      words: dua3.words,
       wordsUnreviewed: true,
       userId: userId,
       forcedLevel: forcedLevel
@@ -36,14 +37,15 @@ final class ByHeartFeatureTests: XCTestCase {
     }
   }
 
-  func testFixtureLinesUpWithDua3() {
-    XCTAssertEqual(makeState().words, ByHeartProof.words)
+  func testBundledDua3WordsLineUp() {
+    XCTAssertEqual(dua3.words?.count, 9)
+    XCTAssertEqual(makeState().words, dua3.words)
     XCTAssertEqual(makeState().tokens.count, 9)
   }
 
   func testMisalignedWordsAreDropped() {
     let state = ByHeartFeature.State(
-      duaId: 3, arabicText: "بِسْمِ اللَّهِ", words: ByHeartProof.words, wordsUnreviewed: true, userId: nil
+      duaId: 3, arabicText: "بِسْمِ اللَّهِ", words: dua3.words, wordsUnreviewed: true, userId: nil
     )
     XCTAssertNil(state.words)
   }
@@ -126,6 +128,8 @@ final class ByHeartFeatureTests: XCTestCase {
 
     await store.send(.setDua(dua3))
     XCTAssertNotNil(store.state.byHeart)
+    XCTAssertEqual(store.state.byHeart?.words, dua3.words)
+    XCTAssertEqual(store.state.byHeart?.wordsUnreviewed, dua3.wordsReviewStatus != "reviewed")
 
     await store.send(.byHeart(.knewTapped))
     await store.send(.byHeart(.showMeTapped))

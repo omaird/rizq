@@ -86,7 +86,7 @@ export function HabitTimeSlotSection({
           <span
             className={cn(
               "text-xs font-medium font-mono",
-              allCompleted ? "text-primary" : "text-muted-foreground"
+              allCompleted ? "text-primary-ink" : "text-muted-foreground"
             )}
           >
             {completedCount}/{habits.length}

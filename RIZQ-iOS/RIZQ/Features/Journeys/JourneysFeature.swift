@@ -227,14 +227,17 @@ struct JourneyServiceClient: Sendable {
 }
 
 extension JourneyServiceClient: DependencyKey {
+  /// Built from local content (bundle or newer cache). No Firestore call.
   static let liveValue: JourneyServiceClient = {
-    let firestoreContentService = FirestoreContentService()
+    let content = CachedContentClient.liveValue
 
     return JourneyServiceClient(
       fetchJourneyDuas: { journeyId in
-        let journeyDuas = try await firestoreContentService.fetchJourneyDuas(journeyId)
-        let allDuas = try await firestoreContentService.fetchAllDuas()
-        let duasCache = Dictionary(uniqueKeysWithValues: allDuas.map { ($0.id, $0) })
+        let journeyDuas = try await content.fetchAllJourneyDuas()
+          .filter { $0.journeyId == journeyId }
+          .sorted { $0.sortOrder < $1.sortOrder }
+        let allDuas = try await content.fetchAllDuas()
+        let duasCache = Dictionary(allDuas.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         return journeyDuas.compactMap { mapping in
           guard let dua = duasCache[mapping.duaId] else { return nil }

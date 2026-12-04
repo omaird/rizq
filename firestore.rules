@@ -46,40 +46,127 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+
+    // meta/content holds the content version. Clients read it (at most every
+    // 6 hours) and download content only when it is higher than what they hold.
+    match /meta/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
     
+    // Owner writes are limited to known fields and sane sizes. The limits are
+    // the contract in docs/DATA-CONTRACT.md, "Rules limits on owner writes".
+    // Updates check only the keys that change, so an old doc with an extra
+    // field stays writable. Admin writes go through the isAdmin() branch.
+
+    // A number field may stay, or rise by at most `maxStep` in one write.
+    function risesBy(field, maxStep) {
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is number
+            && request.resource.data[field] >= (resource == null ? 0 : resource.data.get(field, 0))
+            && request.resource.data[field] - (resource == null ? 0 : resource.data.get(field, 0)) <= maxStep);
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // On update, a field is checked only if this write changes it.
+    function optionalString(field, maxSize) {
+      return !(field in request.resource.data)
+        || (resource != null && !(field in changedKeys()))
+        || request.resource.data[field] == null
+        || (request.resource.data[field] is string && request.resource.data[field].size() <= maxSize);
+    }
+
+    function profileKeys() {
+      return ['userId', 'displayName', 'email', 'photoURL', 'streak', 'totalXp',
+              'level', 'lastActiveDate', 'createdAt', 'updatedAt'];
+    }
+
+    function validProfileValues() {
+      return optionalString('displayName', 100)
+        && optionalString('email', 320)
+        && optionalString('photoURL', 2048)
+        && optionalString('lastActiveDate', 10)
+        // XP rises by at most 1,000 per write (the outbox splits larger
+        // backlogs), or is set to 0 by "reset progress".
+        && (request.resource.data.get('totalXp', 0) == 0 || risesBy('totalXp', 1000));
+    }
+
     // User profiles - users can read/write their own profile
     match /user_profiles/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       // self-create on first sign-in, but never as an admin
       allow create: if isOwner(userId)
-                    && (!('isAdmin' in request.resource.data)
-                        || request.resource.data.isAdmin == false);
-      allow update: if isAdmin()
-                    || (isOwner(userId)
-                        && !('isAdmin' in request.resource.data.diff(resource.data).affectedKeys()));
+                    && request.resource.data.keys().hasOnly(profileKeys().concat(['isAdmin']))
+                    && request.resource.data.get('isAdmin', false) == false
+                    && validProfileValues();
+      // The owner branch comes first, so an ordinary user's update does not
+      // need the isAdmin() profile read.
+      allow update: if (isOwner(userId)
+                        && changedKeys().hasOnly(profileKeys())
+                        && validProfileValues())
+                    || isAdmin();
       // The owner may delete their own profile (account deletion,
       // App Store Review Guideline 5.1.1(v)).
       allow delete: if isOwner(userId) || isAdmin();
     }
 
+    function activityKeys() {
+      return ['duasCompleted', 'xpEarned', 'userId', 'date', 'updatedAt'];
+    }
+
+    function validActivityValues() {
+      return (!('duasCompleted' in request.resource.data)
+              || (request.resource.data.duasCompleted is list
+                  && request.resource.data.duasCompleted.size() <= 200))
+        && risesBy('xpEarned', 1000);
+    }
+
     // User activity - users can read/write their own activity
     match /user_activity/{userId}/dates/{dateId} {
-      // Users can read/write their own activity
       // Admins can read all activity for stats
       allow read: if isOwner(userId) || isAdmin();
-      allow write: if isOwner(userId);
+      allow create: if isOwner(userId)
+                    && request.resource.data.keys().hasOnly(activityKeys())
+                    && validActivityValues();
+      allow update: if isOwner(userId)
+                    && changedKeys().hasOnly(activityKeys())
+                    && validActivityValues();
+      allow delete: if isOwner(userId);
+    }
+
+    function progressKeys() {
+      return ['duaId', 'completedCount', 'lastCompleted', 'userId', 'updatedAt'];
     }
 
     // User progress - users can read/write their own progress
     match /user_progress/{userId}/duas/{duaId} {
-      allow read, write: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+                    && request.resource.data.keys().hasOnly(progressKeys())
+                    && risesBy('completedCount', 500);
+      allow update: if isOwner(userId)
+                    && changedKeys().hasOnly(progressKeys())
+                    && risesBy('completedCount', 500);
+      allow delete: if isOwner(userId);
     }
 
-    // User routines - delete only for now, so account deletion can remove the
-    // document once routines are stored in Firestore. Read and write rules
-    // (with field validation) arrive with the routines feature.
+    // User routines - followed journeys and custom habits. The whole doc is
+    // written each time (docs/DATA-CONTRACT.md, "user_routines").
+    function validRoutine() {
+      return request.resource.data.keys().hasOnly(
+               ['activeJourneyIds', 'customHabits', 'userId', 'updatedAt'])
+        && request.resource.data.get('activeJourneyIds', []) is list
+        && request.resource.data.get('activeJourneyIds', []).size() <= 50
+        && request.resource.data.get('customHabits', []) is list
+        && request.resource.data.get('customHabits', []).size() <= 100;
+    }
+
     match /user_routines/{userId} {
-      allow delete: if isOwner(userId);
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && validRoutine();
     }
   }
 }

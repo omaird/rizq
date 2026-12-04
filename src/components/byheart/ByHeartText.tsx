@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import type { ArabicToken } from "@/lib/arabicWords";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { WordMeaningPopover } from "@/components/byheart/WordMeaningPopover";
-import type { ProofWord } from "@/components/byheart/proofFixture";
+import type { DuaWord } from "@/types/dua";
 
 /** House ease-out (src/components/mascot/MOTION.md). */
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
@@ -16,7 +16,7 @@ interface ByHeartTextProps {
   /** The call site's own Arabic classes, unchanged, so level 0 looks like today. */
   className?: string;
   /** Word data aligned with `tokens`. When given, visible words open their meaning. */
-  words?: readonly ProofWord[];
+  words?: readonly DuaWord[];
   /** Shows the "Unreviewed draft" label in the meaning card. */
   wordsUnreviewed?: boolean;
 }

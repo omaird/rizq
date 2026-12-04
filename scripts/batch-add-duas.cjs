@@ -32,6 +32,7 @@ if (!admin.apps.length) {
 }
 
 const db = admin.firestore();
+const bumpContentVersion = require('./lib/bump-content-version.cjs');
 
 function hasArabicText(text) {
   return /[\u0600-\u06FF]/.test(text);
@@ -167,6 +168,11 @@ async function batchAddDuas(duas) {
     await batch.commit();
     addedCount += batchDuas.length;
     console.log(`  Batch ${Math.floor(i / BATCH_SIZE) + 1} committed (${batchDuas.length} docs)`);
+  }
+
+  if (addedCount > 0) {
+    // Clients refetch content only when meta/content.version rises.
+    await bumpContentVersion(db);
   }
 
   return {

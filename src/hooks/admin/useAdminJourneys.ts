@@ -21,6 +21,7 @@ import type {
   JourneyDuaAssignment
 } from '@/types/admin';
 import type { TimeSlot } from '@/types/habit';
+import { afterContentEdit } from '@/lib/contentVersion';
 
 // =============================================================================
 // MAPPERS
@@ -286,6 +287,7 @@ export function useCreateJourney() {
       return mapFsJourneyToAdmin(String(nextId), payload, 0);
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys'] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });
     },
@@ -320,6 +322,7 @@ export function useUpdateJourney() {
       return mapFsJourneyToAdmin(String(id), { ...payload, id }, duaCount);
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });
@@ -347,6 +350,7 @@ export function useDeleteJourney() {
       await deleteDoc(doc(db, 'journeys', String(id)));
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys'] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });
     },
@@ -377,6 +381,7 @@ export function useAssignDuaToJourney() {
       );
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys', variables.journeyId, 'duas'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys'] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });
@@ -397,6 +402,7 @@ export function useRemoveDuaFromJourney() {
       await deleteDoc(doc(db, 'journey_duas', docId));
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys', variables.journeyId, 'duas'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys'] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });
@@ -431,6 +437,7 @@ export function useReorderJourneyDuas() {
       await batch.commit();
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys', variables.journeyId, 'duas'] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });
     },
@@ -452,6 +459,7 @@ export function useToggleJourneyFeatured() {
       });
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });
@@ -474,6 +482,7 @@ export function useToggleJourneyPremium() {
       });
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'journeys', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });

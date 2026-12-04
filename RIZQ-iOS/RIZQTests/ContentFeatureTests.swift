@@ -119,4 +119,93 @@ final class ContentFeatureTests: XCTestCase {
       state.isLoading = false
     }
   }
+
+  // MARK: - Remote version check
+
+  private func versionStore(
+    remote: @escaping @Sendable () async throws -> Int,
+    local: Int,
+    shouldCheck: Bool,
+    refreshed: LockIsolated<[Int]>,
+    checked: LockIsolated<Int>
+  ) -> TestStoreOf<ContentFeature> {
+    let store = TestStore(initialState: ContentFeature.State()) {
+      ContentFeature()
+    } withDependencies: {
+      $0.cachedContentClient = .testValue
+      $0.cachedContentClient.refreshFromNetwork = { version in refreshed.withValue { $0.append(version) } }
+      $0.contentVersionClient = ContentVersionClient(
+        fetchRemoteVersion: remote,
+        localVersion: { local },
+        shouldCheck: { force in force || shouldCheck },
+        markChecked: { checked.withValue { $0 += 1 } }
+      )
+    }
+    store.exhaustivity = .off
+    return store
+  }
+
+  /// A higher remote version fetches once, then reloads the local lists.
+  func testHigherRemoteVersionRefreshesThenReloads() async {
+    let refreshed = LockIsolated<[Int]>([])
+    let checked = LockIsolated(0)
+    let store = versionStore(remote: { 3 }, local: 1, shouldCheck: true, refreshed: refreshed, checked: checked)
+
+    await store.send(.task)
+    await store.receive(\.remoteContentRefreshed)
+    await store.skipReceivedActions()
+
+    XCTAssertEqual(refreshed.value, [3])
+    XCTAssertEqual(checked.value, 1)
+  }
+
+  /// Same version: no full fetch.
+  func testEqualRemoteVersionDoesNotRefresh() async {
+    let refreshed = LockIsolated<[Int]>([])
+    let checked = LockIsolated(0)
+    let store = versionStore(remote: { 1 }, local: 1, shouldCheck: true, refreshed: refreshed, checked: checked)
+
+    await store.send(.task)
+    await store.skipReceivedActions()
+
+    XCTAssertEqual(refreshed.value, [])
+    XCTAssertEqual(checked.value, 1)
+  }
+
+  /// Inside the six-hour window `.task` makes no version read; `.refresh` forces one.
+  func testThrottleSkipsTaskButRefreshForces() async {
+    let refreshed = LockIsolated<[Int]>([])
+    let checked = LockIsolated(0)
+    let reads = LockIsolated(0)
+    let store = versionStore(
+      remote: { reads.withValue { $0 += 1 }; return 1 },
+      local: 1, shouldCheck: false, refreshed: refreshed, checked: checked
+    )
+
+    await store.send(.task)
+    await store.skipReceivedActions()
+    XCTAssertEqual(reads.value, 0)
+
+    await store.send(.refresh)
+    await store.skipReceivedActions()
+    XCTAssertEqual(reads.value, 1)
+  }
+
+  /// A failing version read is logged and ignored; local content still loads.
+  func testVersionReadFailureKeepsLocalContent() async {
+    struct NetErr: Error {}
+    let refreshed = LockIsolated<[Int]>([])
+    let checked = LockIsolated(0)
+    let store = versionStore(remote: { throw NetErr() }, local: 1, shouldCheck: true, refreshed: refreshed, checked: checked)
+
+    await store.send(.task)
+    await store.skipReceivedActions()
+
+    XCTAssertEqual(refreshed.value, [])
+    XCTAssertEqual(checked.value, 0)
+    store.assert {
+      $0.isLoaded = true
+      $0.error = nil
+    }
+  }
 }

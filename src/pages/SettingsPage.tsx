@@ -28,6 +28,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
+import { clearOutbox } from "@/lib/outbox";
+import { clearProfile } from "@/lib/profileSnapshot";
+import { weekActivityKey } from "@/hooks/useWeekActivity";
 
 // Account type derived from Firebase Auth provider data
 interface LinkedAccount {
@@ -67,7 +71,8 @@ const itemVariants = {
 
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { user, profile, isAdmin, updateProfile, refreshProfile, signOut } = useAuth();
+  const { user, profile, isAdmin, currentStreak, updateProfile, refreshProfile, signOut } = useAuth();
+  const queryClient = useQueryClient();
   const [isResetting, setIsResetting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -148,7 +153,7 @@ export default function SettingsPage() {
       if (code === "auth/credential-already-in-use") {
         toast({
           title: "Already in use",
-          description: "This Google account is already linked to a different Razzaq account.",
+          description: "This Google account is already linked to a different RIZQ account.",
           variant: "destructive",
         });
       } else if (code === "auth/provider-already-linked") {
@@ -300,6 +305,11 @@ export default function SettingsPage() {
         await batch.commit();
       }
 
+      // Only now that the reset reached Firestore: drop completions not sent
+      // yet (so no batch adds old XP back) and the device copy of the profile.
+      clearOutbox(user.id);
+      clearProfile();
+      queryClient.setQueryData(weekActivityKey(user.id), []);
       await refreshProfile();
       toast({
         title: "Progress reset",
@@ -374,7 +384,7 @@ export default function SettingsPage() {
         <motion.header className="mb-6" variants={itemVariants}>
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-islamic bg-primary/10">
-              <Settings className="h-5 w-5 text-primary" />
+              <Settings className="h-5 w-5 text-primary-ink" />
             </div>
             <div>
               <h1 className="font-display text-2xl font-bold text-foreground">
@@ -400,7 +410,7 @@ export default function SettingsPage() {
                     {user?.image && (
                       <AvatarImage src={user.image} alt={user.name || "Profile"} />
                     )}
-                    <AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary font-display">
+                    <AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary-ink font-display">
                       <User className="h-8 w-8" />
                     </AvatarFallback>
                   </Avatar>
@@ -457,7 +467,7 @@ export default function SettingsPage() {
                     className="relative overflow-hidden rounded-islamic bg-secondary/50 p-3 text-center"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <Trophy className="h-4 w-4 text-primary mx-auto mb-1" />
+                    <Trophy className="h-4 w-4 text-primary-ink mx-auto mb-1" />
                     <p className="text-xl font-bold text-foreground font-mono">{profile?.level ?? 1}</p>
                     <p className="text-[10px] text-muted-foreground uppercase">Level</p>
                   </motion.div>
@@ -465,7 +475,7 @@ export default function SettingsPage() {
                     className="relative overflow-hidden rounded-islamic bg-gold-soft/20 p-3 text-center"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <Sparkles className="h-4 w-4 text-primary mx-auto mb-1" />
+                    <Sparkles className="h-4 w-4 text-primary-ink mx-auto mb-1" />
                     <p className="text-xl font-bold text-foreground font-mono">{profile?.totalXp ?? 0}</p>
                     <p className="text-[10px] text-muted-foreground uppercase">Total XP</p>
                   </motion.div>
@@ -474,7 +484,7 @@ export default function SettingsPage() {
                     whileHover={{ scale: 1.02 }}
                   >
                     <Flame className="h-4 w-4 text-teal mx-auto mb-1" />
-                    <p className="text-xl font-bold text-foreground font-mono">{profile?.streak ?? 0}</p>
+                    <p className="text-xl font-bold text-foreground font-mono">{currentStreak}</p>
                     <p className="text-[10px] text-muted-foreground uppercase">Streak</p>
                   </motion.div>
                 </div>
@@ -489,7 +499,7 @@ export default function SettingsPage() {
             <Card className="mb-4 overflow-hidden shadow-soft border-primary/10">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base font-display">
-                  <Shield className="h-4 w-4 text-primary" />
+                  <Shield className="h-4 w-4 text-primary-ink" />
                   Admin Panel
                 </CardTitle>
                 <CardDescription>Manage duas, journeys, categories, and users</CardDescription>
@@ -555,7 +565,7 @@ export default function SettingsPage() {
                     </div>
                     {isProviderLinked("google") ? (
                       <div className="flex items-center gap-2">
-                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary border-primary/20">
+                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary-ink border-primary/20">
                           <Check className="h-3 w-3" />
                           Linked
                         </Badge>
@@ -607,7 +617,7 @@ export default function SettingsPage() {
                             <p className="text-sm text-muted-foreground">{user?.email}</p>
                           </div>
                         </div>
-                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary border-primary/20">
+                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary-ink border-primary/20">
                           <Check className="h-3 w-3" />
                           Primary
                         </Badge>
@@ -794,7 +804,7 @@ export default function SettingsPage() {
           className="mt-8 text-center text-sm text-muted-foreground pb-4"
           variants={itemVariants}
         >
-          <p className="font-display font-semibold text-foreground">Razzaq</p>
+          <p className="font-display font-semibold text-foreground">RIZQ</p>
           <p className="text-xs">Version 1.0.0 (Demo)</p>
           <p className="mt-2 text-xs">
             A gamified dua practice app

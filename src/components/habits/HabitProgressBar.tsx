@@ -34,8 +34,8 @@ export function HabitProgressBar({ progress }: HabitProgressBarProps) {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.2 }}
             >
-              <Sparkles className="h-3 w-3 text-primary" />
-              <span className="text-xs font-semibold text-primary font-mono">
+              <Sparkles className="h-3 w-3 text-primary-ink" />
+              <span className="text-xs font-semibold text-primary-ink font-mono">
                 {earnedXp}/{totalXp}
               </span>
               <span className="text-[10px] text-muted-foreground">XP</span>

@@ -14,6 +14,12 @@ struct AdkharView: View {
             // Header with greeting
             headerSection
 
+            if let saveError = store.saveError {
+              SaveErrorNotice(message: saveError) {
+                store.send(.dismissSaveError)
+              }
+            }
+
             // Progress Summary Card
             if store.totalHabits > 0 {
               progressSummaryCard
@@ -289,4 +295,32 @@ struct AdkharView: View {
       AdkharFeature()
     }
   )
+}
+
+/// A small, plain notice that a completion was not saved.
+struct SaveErrorNotice: View {
+  let message: String
+  var onDismiss: (() -> Void)?
+
+  var body: some View {
+    HStack(alignment: .top, spacing: RIZQSpacing.sm) {
+      Image(systemName: "exclamationmark.circle")
+        .foregroundStyle(Color.rizqTextSecondary)
+      Text(message)
+        .font(.rizqSans(.caption))
+        .foregroundStyle(Color.rizqText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if let onDismiss {
+        Button(action: onDismiss) {
+          Image(systemName: "xmark")
+            .font(.caption)
+            .foregroundStyle(Color.rizqTextSecondary)
+        }
+        .accessibilityLabel("Dismiss")
+      }
+    }
+    .padding(RIZQSpacing.md)
+    .background(Color.rizqSurface, in: RoundedRectangle(cornerRadius: 12))
+    .accessibilityElement(children: .combine)
+  }
 }

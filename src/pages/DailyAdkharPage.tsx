@@ -102,7 +102,7 @@ export default function DailyAdkharPage() {
           className="flex flex-col items-center gap-4"
         >
           <div className="relative">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <Loader2 className="h-10 w-10 animate-spin text-primary-ink" />
             <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl animate-pulse" />
           </div>
           <p className="text-sm text-muted-foreground">Loading your adkhar...</p>
@@ -317,7 +317,7 @@ export default function DailyAdkharPage() {
                       You've completed all {progress.total} adkhar today
                     </motion.p>
                     <motion.div
-                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-gold-soft/20 border border-gold-soft/30 px-4 py-2 text-sm font-semibold text-primary"
+                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-gold-soft/20 border border-gold-soft/30 px-4 py-2 text-sm font-semibold text-primary-ink"
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
                       transition={{ delay: 0.5 }}

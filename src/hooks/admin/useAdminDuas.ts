@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { getDb } from '@/lib/firebase';
 import type { AdminDua, DuaFormInput } from '@/types/admin';
+import { afterContentEdit } from '@/lib/contentVersion';
 
 // =============================================================================
 // MAPPERS
@@ -189,6 +190,7 @@ export function useCreateDua() {
       });
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       // Invalidate both admin and public dua queries
       queryClient.invalidateQueries({ queryKey: ['admin', 'duas'] });
       queryClient.invalidateQueries({ queryKey: ['duas'] });
@@ -213,6 +215,7 @@ export function useUpdateDua() {
       return mapFsDuaToAdmin(String(id), { ...payload, id });
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'duas'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'duas', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['duas'] });
@@ -249,6 +252,7 @@ export function useDeleteDua() {
       await deleteDoc(doc(db, 'duas', String(id)));
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'duas'] });
       queryClient.invalidateQueries({ queryKey: ['duas'] });
       queryClient.invalidateQueries({ queryKey: ['journeys'] });

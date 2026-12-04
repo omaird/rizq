@@ -69,7 +69,7 @@ struct ByHeartTextView: View {
     )
   }
 
-  private func wordButton(_ word: ByHeartWord, index: Int) -> some View {
+  private func wordButton(_ word: DuaWord, index: Int) -> some View {
     Button {
       store.send(.wordTapped(index))
     } label: {

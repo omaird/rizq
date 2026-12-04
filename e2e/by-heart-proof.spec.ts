@@ -1,6 +1,5 @@
-import { createRequire } from 'node:module';
 import { test, expect, type Page } from '@playwright/test';
-import { resetEmulatorState, signInAsEmulatorUser, EMULATOR_FIRESTORE_URL, EMULATOR_PROJECT_ID } from './helpers/auth';
+import { resetEmulatorState, signInAsEmulatorUser } from './helpers/auth';
 
 /**
  * By Heart proof (Feature 1) on dua 3, at a 375 x 812 phone viewport.
@@ -9,28 +8,8 @@ import { resetEmulatorState, signInAsEmulatorUser, EMULATOR_FIRESTORE_URL, EMULA
  * docs/design/by-heart/.
  */
 
-const require = createRequire(import.meta.url);
-const { duas, categories } = require('../scripts/seed-firestore.cjs');
 const SHOTS = process.env.BY_HEART_SHOTS === '1';
 const SHOT_DIR = 'docs/design/by-heart';
-
-function toFields(obj: Record<string, unknown>) {
-  const fields: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (typeof value === 'string') fields[key] = { stringValue: value };
-    else if (typeof value === 'number') fields[key] = { integerValue: String(value) };
-    else if (typeof value === 'boolean') fields[key] = { booleanValue: value };
-  }
-  return { fields };
-}
-
-async function seed(page: Page, path: string, obj: Record<string, unknown>) {
-  const res = await page.request.patch(
-    `${EMULATOR_FIRESTORE_URL}/v1/projects/${EMULATOR_PROJECT_ID}/databases/(default)/documents/${path}`,
-    { headers: { Authorization: 'Bearer owner' }, data: toFields(obj) },
-  );
-  expect(res.ok(), await res.text()).toBe(true);
-}
 
 async function openProof(page: Page, level: number, opts: { dark?: boolean } = {}) {
   await page.goto(`/practice/3?byHeartLevel=${level}`);
@@ -64,9 +43,8 @@ test.describe('By Heart proof on dua 3', () => {
   test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2 });
 
   test.beforeEach(async ({ page }) => {
+    // Dua content is bundled with the app (content/content.json), so only auth needs the emulator.
     await resetEmulatorState(page);
-    await seed(page, 'categories/3', categories.find((c: { id: number }) => c.id === 3));
-    await seed(page, 'duas/3', duas.find((d: { id: number }) => d.id === 3));
     await page.goto('/signin');
     await signInAsEmulatorUser(page, { email: 'byheart@example.com', displayName: 'By Heart' });
   });

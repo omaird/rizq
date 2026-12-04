@@ -27,7 +27,7 @@ export function PracticeContextTabs({
             'relative flex items-center justify-center gap-2 rounded-[12px] text-sm font-medium',
             'transition-colors duration-200',
             value === 'practice'
-              ? 'text-primary'
+              ? 'text-primary-ink'
               : 'text-muted-foreground hover:text-foreground'
           )}
         >
@@ -51,7 +51,7 @@ export function PracticeContextTabs({
             'relative flex items-center justify-center gap-2 rounded-[12px] text-sm font-medium',
             'transition-colors duration-200',
             value === 'context'
-              ? 'text-primary'
+              ? 'text-primary-ink'
               : 'text-muted-foreground hover:text-foreground',
             !hasContext && 'opacity-40 cursor-not-allowed hover:text-muted-foreground'
           )}

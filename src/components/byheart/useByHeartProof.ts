@@ -12,16 +12,10 @@ import {
   type ByHeartRecord,
 } from "@/lib/byHeart";
 import { loadByHeart, saveByHeartRecord } from "@/lib/byHeartStore";
-import {
-  BY_HEART_PROOF_DUA_ID,
-  BY_HEART_PROOF_WORDS,
-  BY_HEART_PROOF_WORDS_STATUS,
-} from "@/components/byheart/proofFixture";
+import { BY_HEART_PROOF_DUA_ID } from "@/components/byheart/proofFixture";
+import type { Dua } from "@/types/dua";
 
-interface ProofDua {
-  id: string;
-  arabic: string;
-}
+type ProofDua = Pick<Dua, "id" | "arabic" | "words" | "wordsReviewStatus">;
 
 /**
  * By Heart proof state for ONE dua (Feature 1). Returns null for every other
@@ -58,9 +52,12 @@ export function useByHeartProof(dua: ProofDua | undefined) {
   }, [enabled, uid, forcedLevel, dua?.id]);
 
   const tokens = useMemo(() => (enabled && dua ? tokenizeArabic(dua.arabic) : []), [enabled, dua]);
+  // Meanings come from the dua's own content, and only when they line up word for word.
+  const words = dua?.words;
   const wordsAligned =
-    tokens.length === BY_HEART_PROOF_WORDS.length &&
-    tokens.every((t, i) => t.core.normalize("NFC") === BY_HEART_PROOF_WORDS[i].ar.normalize("NFC"));
+    words !== undefined &&
+    tokens.length === words.length &&
+    tokens.every((t, i) => t.core.normalize("NFC") === words[i].ar.normalize("NFC"));
 
   const hidden = useMemo(
     () =>
@@ -102,8 +99,8 @@ export function useByHeartProof(dua: ProofDua | undefined) {
     rate,
     message,
     lineRef,
-    words: wordsAligned ? BY_HEART_PROOF_WORDS : undefined,
-    wordsUnreviewed: BY_HEART_PROOF_WORDS_STATUS !== "reviewed",
+    words: wordsAligned ? words : undefined,
+    wordsUnreviewed: dua?.wordsReviewStatus !== "reviewed",
   };
 }
 

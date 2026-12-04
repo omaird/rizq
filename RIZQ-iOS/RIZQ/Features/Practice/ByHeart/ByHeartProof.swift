@@ -4,28 +4,10 @@ import RIZQKit
 
 /// By Heart proof (Feature 1): debug builds only, ONE dua (dua 3).
 ///
-/// The word data is copied unchanged from dua 3 in `scripts/seed-firestore.cjs`
-/// (content review, status "source-checked", not "reviewed").
-/// `ByHeartFeatureTests` fails if it stops lining up with the Arabic text.
-/// Do not write meanings here by hand.
+/// Word meanings come from the dua's own `words` (content/content.json).
+/// They show only when they line up word for word with the Arabic text.
 enum ByHeartProof {
   static let duaId = 3
-
-  #if DEBUG
-  static let wordsStatus = "source-checked"
-
-  static let words: [ByHeartWord] = [
-    ByHeartWord(ar: "اللَّهُمَّ", tr: "Allahumma", en: "O Allah"),
-    ByHeartWord(ar: "اكْفِنِي", tr: "ikfinee", en: "suffice me"),
-    ByHeartWord(ar: "بِحَلَالِكَ", tr: "bi-halaalika", en: "with what You made lawful"),
-    ByHeartWord(ar: "عَنْ", tr: "'an", en: "instead of"),
-    ByHeartWord(ar: "حَرَامِكَ", tr: "haraamika", en: "what You made unlawful"),
-    ByHeartWord(ar: "وَأَغْنِنِي", tr: "wa aghninee", en: "and make me free of need"),
-    ByHeartWord(ar: "بِفَضْلِكَ", tr: "bi-fadlika", en: "by Your bounty"),
-    ByHeartWord(ar: "عَمَّنْ", tr: "'amman", en: "of anyone"),
-    ByHeartWord(ar: "سِوَاكَ", tr: "siwaak", en: "other than You"),
-  ]
-  #endif
 
   /// Launch with `-byHeartProof YES` to open dua 3 straight away (no sign-in,
   /// stub user client). Add `-byHeartLevel N` to force a level.
@@ -55,8 +37,8 @@ extension PracticeFeature.State {
     byHeart = ByHeartFeature.State(
       duaId: dua.id,
       arabicText: dua.arabicText,
-      words: ByHeartProof.words,
-      wordsUnreviewed: ByHeartProof.wordsStatus != "reviewed",
+      words: dua.words,
+      wordsUnreviewed: dua.wordsReviewStatus != "reviewed",
       userId: userId,
       forcedLevel: ByHeartProof.launchLevel
     )

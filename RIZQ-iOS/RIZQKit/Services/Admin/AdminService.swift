@@ -41,7 +41,6 @@ public protocol AdminServiceProtocol: Sendable {
   func fetchAllUsersAdmin() async throws -> [UserProfile]
   func updateUserAdmin(userId: String, isAdmin: Bool) async throws -> UserProfile
   func updateUserPremium(userId: String, isPremium: Bool) async throws -> UserProfile
-  func deleteUserAdmin(userId: String) async throws
 }
 
 // MARK: - Admin Stats
@@ -487,6 +486,4 @@ public actor MockAdminService: AdminServiceProtocol {
   public func updateUserPremium(userId: String, isPremium: Bool) async throws -> UserProfile {
     SampleData.userProfile
   }
-
-  public func deleteUserAdmin(userId: String) async throws {}
 }

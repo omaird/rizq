@@ -13,7 +13,7 @@ import {
 } from '@/lib/byHeart';
 import { byHeartStorageKey, clearByHeart, loadByHeart, saveByHeartRecord } from '@/lib/byHeartStore';
 import { tokenizeArabic } from '@/lib/arabicWords';
-import { BY_HEART_PROOF_WORDS } from '@/components/byheart/proofFixture';
+import { BY_HEART_PROOF_DUA_ID } from '@/components/byheart/proofFixture';
 
 // 2026-12-04, 9:00 local time.
 const day = (offset: number, hour = 9) => new Date(2026, 11, 4 + offset, hour);
@@ -140,12 +140,12 @@ describe('byHeartStore', () => {
   });
 });
 
-describe('proof fixture', () => {
-  it('equals dua 3 words in the seed and lines up with the splitter', () => {
+describe('proof dua content', () => {
+  it('the bundled proof dua has words that line up with the splitter', () => {
     const require = createRequire(import.meta.url);
-    const { duas } = require('../../scripts/seed-firestore.cjs');
-    const dua3 = duas.find((d: { id: number }) => d.id === 3);
-    expect(BY_HEART_PROOF_WORDS).toEqual(dua3.words);
-    expect(tokenizeArabic(dua3.arabicText).map((t) => t.core)).toEqual(BY_HEART_PROOF_WORDS.map((w) => w.ar));
+    const { duas } = require('../../src/data/content.generated.json');
+    const dua = duas.find((d: { id: number }) => d.id === BY_HEART_PROOF_DUA_ID);
+    expect(dua.words.length).toBe(9);
+    expect(tokenizeArabic(dua.arabicText).map((t) => t.core)).toEqual(dua.words.map((w: { ar: string }) => w.ar));
   });
 });

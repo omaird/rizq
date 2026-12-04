@@ -33,7 +33,7 @@ export function FeaturedBadge({ className }: StatusBadgeProps) {
     <Badge
       variant="secondary"
       className={cn(
-        "bg-primary/10 text-primary border-primary/20",
+        "bg-primary/10 text-primary-ink border-primary/20",
         className
       )}
     >
@@ -61,7 +61,7 @@ export function PremiumIcon({ className }: StatusBadgeProps) {
 export function FeaturedIcon({ className }: StatusBadgeProps) {
   return (
     <Star
-      className={cn("h-4 w-4 text-primary fill-primary", className)}
+      className={cn("h-4 w-4 text-primary-ink fill-primary", className)}
       aria-label="Featured"
     />
   );

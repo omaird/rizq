@@ -119,7 +119,7 @@ export function CelebrationOverlay({
 
             {/* Tap to continue hint */}
             <motion.p
-              className="mt-10 text-sm text-muted-foreground/60"
+              className="mt-10 text-sm text-muted-foreground"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 1.2 }}
@@ -145,7 +145,7 @@ export function MiniCelebration({
     <AnimatePresence>
       {isVisible && (
         <motion.div
-          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-medium"
+          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary-ink text-sm font-medium"
           initial={{ opacity: 0, scale: 0.8, x: -10 }}
           animate={{ opacity: 1, scale: 1, x: 0 }}
           exit={{ opacity: 0, scale: 0.8, x: 10 }}

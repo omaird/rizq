@@ -84,7 +84,7 @@ export function WeekCalendar({ activities }: WeekCalendarProps) {
             <span
               className={cn(
                 "text-[10px] font-semibold uppercase tracking-wide",
-                item.isToday ? "text-primary" : "text-muted-foreground"
+                item.isToday ? "text-primary-ink" : "text-muted-foreground"
               )}
             >
               {item.day}
@@ -125,7 +125,7 @@ export function WeekCalendar({ activities }: WeekCalendarProps) {
             {/* XP earned indicator */}
             {item.activity?.xpEarned && item.activity.xpEarned > 0 && (
               <motion.span
-                className="text-[9px] font-medium text-primary"
+                className="text-[9px] font-medium text-primary-ink"
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 + index * 0.05 }}

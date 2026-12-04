@@ -31,17 +31,17 @@ const features = [
     description: "Build a consistent spiritual routine with morning and evening rememberances."
   },
   {
-    icon: <BookOpen className="h-6 w-6 text-primary" />,
+    icon: <BookOpen className="h-6 w-6 text-primary-ink" />,
     title: "Dua Library",
     description: "Access a curated collection of authentic duas for every moment of your life."
   },
   {
-    icon: <Compass className="h-6 w-6 text-primary" />,
+    icon: <Compass className="h-6 w-6 text-primary-ink" />,
     title: "Spiritual Journeys",
     description: "Embark on guided paths to deepen your connection and understanding."
   },
   {
-    icon: <Trophy className="h-6 w-6 text-primary" />,
+    icon: <Trophy className="h-6 w-6 text-primary-ink" />,
     title: "Track Progress",
     description: "Stay motivated with streaks, XP, and levels as you practice."
   }
@@ -66,7 +66,7 @@ export default function LandingPage() {
             <div className="h-10 w-10 rounded-full bg-gradient-to-br from-gold-soft/30 to-primary/20 border border-primary/20 flex items-center justify-center">
                 <span className="text-xl">🤲</span>
             </div>
-            <span className="font-display text-2xl font-bold text-foreground">Razzaq</span>
+            <span className="font-display text-2xl font-bold text-foreground">RIZQ</span>
         </div>
         <div className="flex gap-4">
           <Link to="/signin">
@@ -92,7 +92,7 @@ export default function LandingPage() {
             initial="hidden"
             animate="visible"
           >
-            <motion.div variants={itemVariants} className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 text-primary text-sm font-medium">
+            <motion.div variants={itemVariants} className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 text-primary-ink text-sm font-medium">
               <Sparkles className="h-4 w-4" />
               <span>Your Companion for Spiritual Growth</span>
             </motion.div>
@@ -121,7 +121,7 @@ export default function LandingPage() {
             <motion.ul variants={itemVariants} className="pt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
               {trustPoints.map((point) => (
                 <li key={point} className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <Check className="h-4 w-4 text-primary-ink" aria-hidden="true" />
                   <span>{point}</span>
                 </li>
               ))}
@@ -252,7 +252,7 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="relative z-20 py-8 border-t border-border/40 bg-background/50 backdrop-blur-sm">
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-4 text-sm text-muted-foreground">
-            <p>&copy; {new Date().getFullYear()} Razzaq. All rights reserved.</p>
+            <p>&copy; {new Date().getFullYear()} RIZQ. All rights reserved.</p>
             <div className="flex gap-6">
                 <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
                 <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>

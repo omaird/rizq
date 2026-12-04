@@ -32,7 +32,7 @@ const features = [
     icon: Sparkles,
     title: "Track Progress",
     description: "Earn XP and maintain your streak",
-    color: "text-primary",
+    color: "text-primary-ink",
     bg: "bg-primary/10",
   },
 ];

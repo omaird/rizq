@@ -10,7 +10,6 @@ import {
 import {
   doc,
   getDoc,
-  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -18,12 +17,11 @@ import {
 } from "firebase/firestore";
 import { getDb, getFirebaseAuth } from "@/lib/firebase";
 import { toast } from "@/hooks/use-toast";
-import {
-  getDisplayStreak,
-  getLocalToday,
-  getNextStreak,
-  parseStoredDay,
-} from "@/lib/streak";
+import { getDisplayStreak, getLocalToday, parseStoredDay } from "@/lib/streak";
+import { applyItems } from "@/lib/outboxPayload";
+import { getUnsentItems, setOutboxProfile, type OutboxItem } from "@/lib/outbox";
+import { isPaused, isQuotaError, pause } from "@/lib/quotaGuard";
+import { loadProfile, saveProfile } from "@/lib/profileSnapshot";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,6 +40,13 @@ export interface UserProfile {
   /** Local calendar day, `YYYY-MM-DD`. See docs/DATA-CONTRACT.md. */
   lastActiveDate: string | null;
   isAdmin: boolean;
+  /**
+   * True for a default profile made on the device because the server could not
+   * be read (free quota used up, first sign-in). The outbox never writes it:
+   * its level and streak would overwrite the real ones. Replaced by a real
+   * read as soon as the cloud is back.
+   */
+  provisional?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -70,6 +75,8 @@ interface AuthContextType {
   refreshProfile: () => Promise<void>;
   updateProfile: (updates: Partial<Pick<UserProfile, "displayName">>) => Promise<void>;
   addXp: (amount: number) => Promise<void>;
+  /** Apply completions found again at start-up (see outbox reconcileOnStart). */
+  applyCompletions: (items: OutboxItem[]) => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -78,13 +85,40 @@ const AuthContext = createContext<AuthContextType | null>(null);
 // Helpers
 // ---------------------------------------------------------------------------
 
-const calculateLevel = (xp: number): number => {
-  let level = 1;
-  while (50 * level * level + 50 * level <= xp) {
-    level++;
-  }
-  return level;
-};
+/**
+ * Completions still waiting in the outbox are not in the server profile yet.
+ * Apply them, so XP, level and streak are right and the next batch writes the
+ * right level and streak. (Items already handed to Firestore are in the read
+ * already: the SDK applies its own pending writes to what it returns.)
+ */
+function withPendingCompletions(profile: UserProfile): UserProfile {
+  return applyItems(profile, getUnsentItems(profile.userId));
+}
+
+/**
+ * Make `profile` the one the next outbox batch writes. Called at the same time
+ * as setProfile, not in an effect: an effect runs after the children's
+ * effects, so a send started there would use the old profile.
+ */
+function publishToOutbox(profile: UserProfile | null): void {
+  setOutboxProfile(profile && !profile.provisional ? profile.userId : null, profile);
+}
+
+function localDefaultProfile(fbUser: FirebaseUser): UserProfile {
+  return {
+    provisional: true,
+    id: fbUser.uid,
+    userId: fbUser.uid,
+    displayName: fbUser.displayName ?? "Traveler",
+    email: fbUser.email ?? null,
+    photoURL: fbUser.photoURL ?? null,
+    streak: 0,
+    totalXp: 0,
+    level: 1,
+    lastActiveDate: null,
+    isAdmin: false,
+  };
+}
 
 function mapFirebaseUserToAuthUser(fbUser: FirebaseUser): AuthUser {
   return {
@@ -145,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // so drift here means blank rows in the admin UI.
         const fbEmail = fbUser.email ?? null;
         const fbPhoto = fbUser.photoURL ?? null;
-        if (profile.email !== fbEmail || profile.photoURL !== fbPhoto) {
+        if ((profile.email !== fbEmail || profile.photoURL !== fbPhoto) && !isPaused()) {
           // Best-effort: don't block sign-in if this write fails.
           try {
             await updateDoc(ref, {
@@ -197,6 +231,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Backstop: keep the outbox profile in step with what is shown.
+  useEffect(() => {
+    publishToOutbox(profile);
+  }, [profile]);
+
   // Listen to Firebase auth state changes
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -204,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!fbUser) {
         setUser(null);
         setProfile(null);
+        publishToOutbox(null);
         setIsAuthLoading(false);
         return;
       }
@@ -211,27 +251,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const mapped = mapFirebaseUserToAuthUser(fbUser);
       setUser(mapped);
       setIsLoadingProfile(true);
+      // Keep the user signed in when we have something to show: the last
+      // profile seen on this device (it already includes pending completions:
+      // every local change saves it), or, when the free quota is used up, a
+      // provisional default that the outbox does not write.
+      const showDeviceCopy = (quota: boolean): boolean => {
+        const snapshot = loadProfile(fbUser.uid);
+        if (!snapshot && !quota) return false;
+        const local = snapshot ?? withPendingCompletions(localDefaultProfile(fbUser));
+        setProfile(local);
+        publishToOutbox(local);
+        if (snapshot) saveProfile(local);
+        return true;
+      };
       try {
-        const loadedProfile = await getOrCreateProfile(fbUser);
-        setProfile(loadedProfile);
-      } catch (error) {
-        // If the profile read/create fails (Firestore rules denial, network
-        // drop, etc.) we'd otherwise leave the user "authenticated" but with
-        // no profile — a zombie state with no recovery path. Sign them out so
-        // the listener fires again with fbUser === null and routes them back
-        // to sign-in cleanly.
-        console.error("Failed to load user profile, signing out:", error);
-        toast({
-          title: "Couldn't load your profile",
-          description: "Please sign in again.",
-          variant: "destructive",
-        });
-        try {
-          await firebaseSignOut(auth);
-        } catch (signOutError) {
-          console.error("Failed to sign out after profile load failure:", signOutError);
+        if (isPaused()) {
+          // Cloud calls are paused (quota). Spend no request; do not restart
+          // the pause either.
+          showDeviceCopy(true);
+          return;
         }
-        // Don't set profile here — the next listener fire will clear state.
+        const loadedProfile = withPendingCompletions(await getOrCreateProfile(fbUser));
+        setProfile(loadedProfile);
+        publishToOutbox(loadedProfile);
+        saveProfile(loadedProfile);
+      } catch (error) {
+        const quota = isQuotaError(error);
+        if (quota) pause();
+        if (showDeviceCopy(quota)) {
+          console.warn("Profile read failed; using the copy on this device.", error);
+        } else {
+          // No copy on this device and not a quota refusal (for example a
+          // rules denial). Sign out so the user is not left in a state with
+          // no profile and no way back.
+          console.error("Failed to load user profile, signing out:", error);
+          toast({
+            title: "Couldn't load your profile",
+            description: "Please sign in again.",
+            variant: "destructive",
+          });
+          try {
+            await firebaseSignOut(auth);
+          } catch (signOutError) {
+            console.error("Failed to sign out after profile load failure:", signOutError);
+          }
+        }
       } finally {
         setIsLoadingProfile(false);
         setIsAuthLoading(false);
@@ -248,12 +312,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     const auth = getFirebaseAuth();
     const fbUser = auth.currentUser;
-    if (!fbUser) return;
+    if (!fbUser || isPaused()) return;
 
     setIsLoadingProfile(true);
     try {
-      const loadedProfile = await getOrCreateProfile(fbUser);
+      const loadedProfile = withPendingCompletions(await getOrCreateProfile(fbUser));
       setProfile(loadedProfile);
+      publishToOutbox(loadedProfile);
+      saveProfile(loadedProfile);
     } finally {
       setIsLoadingProfile(false);
     }
@@ -277,47 +343,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refreshProfile],
   );
 
+  /**
+   * Add XP on the device: XP, level, streak and last active day change at
+   * once, with no network. The completion itself is already in the outbox,
+   * which writes the profile in its next batch (see src/lib/outbox.ts).
+   */
   const addXp = useCallback(async (amount: number) => {
-    const auth = getFirebaseAuth();
-    const fbUser = auth.currentUser;
-    if (!fbUser) return;
-
-    const db = getDb();
-    const ref = doc(db, "user_profiles", fbUser.uid);
-    const today = getLocalToday();
-
-    const updated = await runTransaction(db, async (transaction) => {
-      const snap = await transaction.get(ref);
-      if (!snap.exists()) {
-        throw new Error("Profile not found");
-      }
-      const data = snap.data() as Record<string, unknown>;
-      const currentXp = (data.totalXp as number | undefined) ?? 0;
-      const currentStreak = (data.streak as number | undefined) ?? 0;
-
-      const newXp = currentXp + amount;
-      const newLevel = calculateLevel(newXp);
-      // Reads a string or an old Timestamp; the write below is always the string.
-      const newStreak = getNextStreak(currentStreak, data.lastActiveDate);
-
-      transaction.update(ref, {
-        totalXp: newXp,
-        level: newLevel,
-        streak: newStreak,
-        lastActiveDate: today,
-        updatedAt: serverTimestamp(),
-      });
-
-      return {
-        ...snapshotToProfile(fbUser.uid, data),
-        totalXp: newXp,
-        level: newLevel,
-        streak: newStreak,
-        lastActiveDate: today,
-      } as UserProfile;
+    setProfile((prev) => {
+      if (!prev) return prev;
+      const now = new Date();
+      const next = applyItems(prev, [
+        { id: "local", date: getLocalToday(now), duaId: 0, xp: amount, at: now.getTime() },
+      ]);
+      if (!next.provisional) saveProfile(next);
+      publishToOutbox(next);
+      return next;
     });
+  }, []);
 
-    setProfile(updated);
+  const applyCompletions = useCallback((items: OutboxItem[]) => {
+    setProfile((prev) => {
+      if (!prev) return prev;
+      const next = applyItems(prev, items);
+      if (!next.provisional) saveProfile(next);
+      publishToOutbox(next);
+      return next;
+    });
   }, []);
 
   const handleSignOut = useCallback(async () => {
@@ -355,6 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshProfile,
     updateProfile,
     addXp,
+    applyCompletions,
   };
 
   return (

@@ -141,7 +141,7 @@ export function JourneyPreview({
             <Clock className="h-3.5 w-3.5" />
             ~{journey.estimatedMinutes} min/day
           </Badge>
-          <Badge variant="secondary" className="gap-1.5 px-3 py-1 bg-gold-soft/20 text-primary border-gold-soft/30">
+          <Badge variant="secondary" className="gap-1.5 px-3 py-1 bg-gold-soft/20 text-primary-ink border-gold-soft/30">
             <Sparkles className="h-3.5 w-3.5" />
             {totalXp} XP/day
           </Badge>
@@ -203,7 +203,7 @@ export function JourneyPreview({
                         <span className="text-sm font-medium text-foreground">
                           {dua.title}
                         </span>
-                        <span className="text-xs text-primary font-mono font-medium">
+                        <span className="text-xs text-primary-ink font-mono font-medium">
                           +{dua.xpValue} XP
                         </span>
                       </motion.div>
@@ -227,7 +227,7 @@ export function JourneyPreview({
               <div className="flex h-6 w-6 items-center justify-center rounded-full gradient-primary shadow-sm">
                 <Check className="h-3.5 w-3.5 text-primary-foreground" />
               </div>
-              <span className="font-medium text-primary">
+              <span className="font-medium text-primary-ink">
                 {activeCount > 1 
                   ? `Active (1 of ${activeCount} journeys)` 
                   : "Currently active"}

@@ -68,11 +68,11 @@ export function AdminSidebar() {
       <SidebarHeader className="p-4">
         <Link to="/admin" className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Shield className="h-5 w-5 text-primary" />
+            <Shield className="h-5 w-5 text-primary-ink" />
           </div>
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">
-              Razzaq Admin
+              RIZQ Admin
             </h2>
             <p className="text-xs text-muted-foreground">Content Management</p>
           </div>
@@ -162,7 +162,7 @@ export function AdminSidebar() {
         <div className="flex items-center gap-3">
           <Avatar className="h-8 w-8">
             <AvatarImage src={user?.image || undefined} />
-            <AvatarFallback className="bg-primary/10 text-primary text-xs">
+            <AvatarFallback className="bg-primary/10 text-primary-ink text-xs">
               {user?.name?.charAt(0) || user?.email?.charAt(0) || "A"}
             </AvatarFallback>
           </Avatar>

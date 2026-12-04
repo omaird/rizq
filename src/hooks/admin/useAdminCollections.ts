@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { getDb } from '@/lib/firebase';
 import type { AdminCollection, CollectionFormInput } from '@/types/admin';
+import { afterContentEdit } from '@/lib/contentVersion';
 
 // =============================================================================
 // MAPPERS
@@ -144,6 +145,7 @@ export function useCreateCollection() {
       return mapFsCollectionToAdmin(String(nextId), payload, 0);
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'collections'] });
       queryClient.invalidateQueries({ queryKey: ['collections'] });
     },
@@ -173,6 +175,7 @@ export function useUpdateCollection() {
       return mapFsCollectionToAdmin(String(id), { ...payload, id }, duaCount);
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'collections'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'collections', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['collections'] });
@@ -200,6 +203,7 @@ export function useDeleteCollection() {
       await deleteDoc(doc(db, 'collections', String(id)));
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'collections'] });
       queryClient.invalidateQueries({ queryKey: ['collections'] });
     },
@@ -221,6 +225,7 @@ export function useToggleCollectionPremium() {
       });
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'collections'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'collections', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['collections'] });

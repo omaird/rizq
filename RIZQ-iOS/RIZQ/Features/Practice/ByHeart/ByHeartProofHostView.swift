@@ -17,7 +17,10 @@ struct ByHeartProofHostView: View {
     PracticeView(store: store)
       .rizqPageBackground()
       .task {
-        guard store.dua == nil, let dua = SampleData.duas.first(where: { $0.id == ByHeartProof.duaId }) else { return }
+        // The bundled content (content/content.json) carries the real `words`.
+        guard store.dua == nil,
+              let dua = BundledContentStore().load()?.duas.first(where: { $0.id == ByHeartProof.duaId })
+        else { return }
         store.send(.setUserId("by-heart-proof-device-user"))
         store.send(.setDua(dua))
       }
