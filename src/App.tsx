@@ -10,6 +10,8 @@ import { AdminRoute } from "@/components/AdminRoute";
 import { WelcomeModal } from "@/components/WelcomeModal";
 import { Loader2 } from "lucide-react";
 import { useContentSync } from "@/hooks/useContentSync";
+import { useOutboxSync } from "@/hooks/useOutboxSync";
+import { SyncStatusBanner } from "@/components/SyncStatusBanner";
 import HomePage from "./pages/HomePage";
 import LandingPage from "./pages/LandingPage";
 import LibraryPage from "./pages/LibraryPage";
@@ -120,7 +122,8 @@ function RootRoute() {
 function CloudSync() {
   const { isAuthenticated } = useAuth();
   useContentSync(isAuthenticated);
-  return null;
+  useOutboxSync();
+  return <SyncStatusBanner />;
 }
 
 function AppRoutes() {
