@@ -386,24 +386,3 @@ public actor FirestoreService {
   }
 }
 
-// MARK: - Firestore Errors
-
-public enum FirestoreError: Error, LocalizedError {
-  case userNotFound
-  case documentNotFound
-  case invalidData
-  case transactionFailed(String)
-
-  public var errorDescription: String? {
-    switch self {
-    case .userNotFound:
-      return "User profile not found"
-    case .documentNotFound:
-      return "Document not found"
-    case .invalidData:
-      return "Invalid data format"
-    case .transactionFailed(let message):
-      return "Transaction failed: \(message)"
-    }
-  }
-}

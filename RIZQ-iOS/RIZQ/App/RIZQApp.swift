@@ -82,9 +82,19 @@ struct RIZQApp: App {
     logger.info("ServiceContainer configured with Firebase: \(ServiceContainer.shared.isConfigured, privacy: .public)")
   }
 
+  /// Unit tests are hosted in this app. Under XCTest the app shows nothing,
+  /// so launch work (auth restore, Firestore reads, outbox flush) never runs
+  /// against the live project during tests.
+  private static let isRunningUnitTests =
+    ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
   var body: some Scene {
     WindowGroup {
-      AppView(store: Self.store)
+      if Self.isRunningUnitTests {
+        Color.clear
+      } else {
+        AppView(store: Self.store)
+      }
     }
   }
 }

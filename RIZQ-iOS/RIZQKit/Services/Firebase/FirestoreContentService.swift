@@ -156,112 +156,35 @@ public final class FirestoreContentService: FirestoreContentServiceProtocol, Sen
     }
   }
 
+  // MARK: - Content Version
+
+  /// `meta/content.version`. A missing document counts as version 0.
+  public func fetchContentVersion() async throws -> Int {
+    let snapshot = try await db.collection("meta").document("content").getDocument()
+    guard snapshot.exists, let data = snapshot.data() else { return 0 }
+    return data["version"] as? Int ?? 0
+  }
+
   // MARK: - Mapping Functions
 
   private func mapDocumentToDua(_ data: [String: Any], documentId: String) throws -> Dua {
-    guard let id = data["id"] as? Int,
-          let titleEn = data["titleEn"] as? String,
-          let arabicText = data["arabicText"] as? String,
-          let translationEn = data["translationEn"] as? String
-    else {
-      throw FirestoreError.invalidData
-    }
-
-    return Dua(
-      id: id,
-      categoryId: data["categoryId"] as? Int,
-      collectionId: data["collectionId"] as? Int,
-      titleEn: titleEn,
-      titleAr: data["titleAr"] as? String,
-      arabicText: arabicText,
-      transliteration: data["transliteration"] as? String,
-      translationEn: translationEn,
-      source: data["source"] as? String,
-      repetitions: data["repetitions"] as? Int ?? 1,
-      bestTime: data["bestTime"] as? String,
-      difficulty: (data["difficulty"] as? String).flatMap { DuaDifficulty(rawValue: $0) },
-      estDurationSec: data["estDurationSec"] as? Int,
-      rizqBenefit: data["rizqBenefit"] as? String,
-      propheticContext: data["propheticContext"] as? String,
-      xpValue: data["xpValue"] as? Int ?? 10,
-      audioUrl: data["audioUrl"] as? String,
-      createdAt: (data["createdAt"] as? Timestamp)?.dateValue(),
-      updatedAt: (data["updatedAt"] as? Timestamp)?.dateValue()
-    )
+    try FirestoreContentMapper.dua(data)
   }
 
   private func mapDocumentToCategory(_ data: [String: Any], documentId: String) throws -> DuaCategory {
-    guard let id = data["id"] as? Int,
-          let name = data["name"] as? String,
-          let slugString = data["slug"] as? String,
-          let slug = CategorySlug(rawValue: slugString)
-    else {
-      throw FirestoreError.invalidData
-    }
-
-    return DuaCategory(
-      id: id,
-      name: name,
-      slug: slug,
-      description: data["description"] as? String
-    )
+    try FirestoreContentMapper.category(data)
   }
 
   private func mapDocumentToCollection(_ data: [String: Any], documentId: String) throws -> DuaCollection {
-    guard let id = data["id"] as? Int,
-          let name = data["name"] as? String,
-          let slug = data["slug"] as? String
-    else {
-      throw FirestoreError.invalidData
-    }
-
-    return DuaCollection(
-      id: id,
-      name: name,
-      slug: slug,
-      description: data["description"] as? String,
-      isPremium: data["is_premium"] as? Bool ?? false
-    )
+    try FirestoreContentMapper.collection(data)
   }
 
   private func mapDocumentToJourney(_ data: [String: Any], documentId: String) throws -> Journey {
-    guard let id = data["id"] as? Int,
-          let name = data["name"] as? String,
-          let slug = data["slug"] as? String
-    else {
-      throw FirestoreError.invalidData
-    }
-
-    return Journey(
-      id: id,
-      name: name,
-      slug: slug,
-      description: data["description"] as? String,
-      emoji: data["emoji"] as? String ?? "📿",
-      estimatedMinutes: data["estimatedMinutes"] as? Int ?? 10,
-      dailyXp: data["dailyXp"] as? Int ?? 50,
-      isPremium: data["isPremium"] as? Bool ?? false,
-      isFeatured: data["isFeatured"] as? Bool ?? false,
-      sortOrder: data["sortOrder"] as? Int ?? 0
-    )
+    try FirestoreContentMapper.journey(data)
   }
 
   private func mapDocumentToJourneyDua(_ data: [String: Any], documentId: String) throws -> JourneyDua {
-    guard let journeyId = data["journeyId"] as? Int,
-          let duaId = data["duaId"] as? Int
-    else {
-      throw FirestoreError.invalidData
-    }
-
-    let timeSlotString = data["timeSlot"] as? String ?? "anytime"
-    let timeSlot = TimeSlot(rawValue: timeSlotString) ?? .anytime
-
-    return JourneyDua(
-      journeyId: journeyId,
-      duaId: duaId,
-      timeSlot: timeSlot,
-      sortOrder: data["sortOrder"] as? Int ?? 0
-    )
+    try FirestoreContentMapper.journeyDua(data)
   }
 }
 
