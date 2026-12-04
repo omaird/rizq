@@ -2,8 +2,13 @@ import ComposableArchitecture
 import Foundation
 import RIZQKit
 
-/// TCA dependency client for Firestore user operations (profiles, activity, progress)
-/// This client handles all user data operations, replacing NeonClient's user operations
+/// TCA dependency client for user data (profile, activity, progress).
+///
+/// Cost rules (docs/DATA-CONTRACT.md):
+/// - `loadUserState` is the session load: profile (1 read) + week (one query,
+///   up to 7 docs). Home calls it once per session.
+/// - `recordPracticeCompletion` is the only completion path. It makes no
+///   Firestore call; the outbox sends one batch later (see `SyncClient`).
 struct FirestoreUserClient: Sendable {
   // MARK: - User Profile
 
@@ -22,34 +27,27 @@ struct FirestoreUserClient: Sendable {
   /// Get or create a user profile (fetches if exists, creates if not).
   var getOrCreateUserProfile: @Sendable (_ userId: String, _ displayName: String?) async throws -> UserProfile
 
-  /// Add XP to a user, updating level and streak as needed.
-  var addXp: @Sendable (_ userId: String, _ amount: Int) async throws -> UserProfile
+  // MARK: - Session state
 
-  // MARK: - User Activity
-
-  /// Fetch user activity for a specific date.
-  var fetchUserActivity: @Sendable (_ userId: String, _ date: Date) async throws -> UserActivity?
+  /// Profile + last 7 days with pending completions applied; the device copy
+  /// when the cloud fails or is paused.
+  var loadUserState: @Sendable (_ userId: String) async throws -> UserStateSnapshot
 
   /// Fetch activities for the last 7 days.
   var fetchWeekActivities: @Sendable (_ userId: String) async throws -> [UserActivity]
 
-  /// Record a dua completion for a user.
-  var recordDuaCompletion: @Sendable (_ userId: String, _ duaId: Int, _ xpEarned: Int) async throws -> Void
-
-  // MARK: - User Progress
-
   /// Fetch all progress records for a user.
   var fetchUserProgress: @Sendable (_ userId: String) async throws -> [UserProgress]
 
-  /// Fetch today's completed dua IDs from Firestore (for cloud state restoration).
-  var fetchTodayCompletedDuaIds: @Sendable (_ userId: String) async throws -> Set<Int>
+  /// Dua IDs done today on this device (local record ∪ outbox). No network.
+  var doneToday: @Sendable (_ userId: String) async -> Set<Int>
 
-  // MARK: - Batch Operations
+  // MARK: - Completion
 
-  /// Record a complete practice session (activity + progress + XP).
-  var recordPracticeCompletion: @Sendable (_ userId: String, _ duaId: Int, _ xp: Int) async throws -> UserProfile
+  /// Record a completion (XP once per dua per local day). Local only.
+  var recordPracticeCompletion: @Sendable (_ userId: String, _ duaId: Int, _ xp: Int) async throws -> CompletionResult
 
-  /// Reset all user progress (XP, level, streak, activity, progress).
+  /// Reset all user progress (XP, level, streak, activity, progress, outbox).
   var resetUserProgress: @Sendable (_ userId: String) async throws -> UserProfile
 }
 
@@ -65,17 +63,10 @@ extension FirestoreUserClient: DependencyKey {
       updateUserProfile: { try await service.updateUserProfile($0) },
       updateDisplayName: { try await service.updateDisplayName(userId: $0, displayName: $1) },
       getOrCreateUserProfile: { try await service.getOrCreateUserProfile(userId: $0, displayName: $1) },
-      addXp: { try await service.addXp(userId: $0, amount: $1) },
-      fetchUserActivity: { try await service.fetchUserActivity(userId: $0, date: $1) },
+      loadUserState: { try await service.loadUserState(userId: $0) },
       fetchWeekActivities: { try await service.fetchWeekActivities(userId: $0) },
-      recordDuaCompletion: { try await service.recordDuaCompletion(userId: $0, duaId: $1, xpEarned: $2) },
       fetchUserProgress: { try await service.fetchUserProgress(userId: $0) },
-      fetchTodayCompletedDuaIds: { userId in
-        if let activity = try await service.fetchUserActivity(userId: userId, date: Date()) {
-          return Set(activity.duasCompleted)
-        }
-        return []
-      },
+      doneToday: { await service.doneToday(userId: $0) },
       recordPracticeCompletion: { try await service.recordPracticeCompletion(userId: $0, duaId: $1, xp: $2) },
       resetUserProgress: { try await service.resetUserProgress(userId: $0) }
     )
@@ -90,17 +81,10 @@ extension FirestoreUserClient: DependencyKey {
       updateUserProfile: { try await service.updateUserProfile($0) },
       updateDisplayName: { try await service.updateDisplayName(userId: $0, displayName: $1) },
       getOrCreateUserProfile: { try await service.getOrCreateUserProfile(userId: $0, displayName: $1) },
-      addXp: { try await service.addXp(userId: $0, amount: $1) },
-      fetchUserActivity: { try await service.fetchUserActivity(userId: $0, date: $1) },
+      loadUserState: { try await service.loadUserState(userId: $0) },
       fetchWeekActivities: { try await service.fetchWeekActivities(userId: $0) },
-      recordDuaCompletion: { try await service.recordDuaCompletion(userId: $0, duaId: $1, xpEarned: $2) },
       fetchUserProgress: { try await service.fetchUserProgress(userId: $0) },
-      fetchTodayCompletedDuaIds: { userId in
-        if let activity = try await service.fetchUserActivity(userId: userId, date: Date()) {
-          return Set(activity.duasCompleted)
-        }
-        return []
-      },
+      doneToday: { await service.doneToday(userId: $0) },
       recordPracticeCompletion: { try await service.recordPracticeCompletion(userId: $0, duaId: $1, xp: $2) },
       resetUserProgress: { try await service.resetUserProgress(userId: $0) }
     )
@@ -110,94 +94,32 @@ extension FirestoreUserClient: DependencyKey {
   static let testValue = FirestoreUserClient(
     fetchUserProfile: { _ in nil },
     createUserProfile: { userId, displayName in
-      UserProfile(
-        id: userId,
-        userId: userId,
-        displayName: displayName,
-        streak: 0,
-        totalXp: 0,
-        level: 1,
-        lastActiveDate: nil,
-        isAdmin: false,
-        createdAt: Date(),
-        updatedAt: Date()
-      )
+      UserProfile(id: userId, userId: userId, displayName: displayName)
     },
     updateUserProfile: { $0 },
     updateDisplayName: { userId, displayName in
-      UserProfile(
-        id: userId,
-        userId: userId,
-        displayName: displayName,
-        streak: 0,
-        totalXp: 0,
-        level: 1,
-        lastActiveDate: nil,
-        isAdmin: false,
-        createdAt: Date(),
-        updatedAt: Date()
-      )
+      UserProfile(id: userId, userId: userId, displayName: displayName)
     },
     getOrCreateUserProfile: { userId, displayName in
-      UserProfile(
-        id: userId,
-        userId: userId,
-        displayName: displayName,
-        streak: 0,
-        totalXp: 0,
-        level: 1,
-        lastActiveDate: nil,
-        isAdmin: false,
-        createdAt: Date(),
-        updatedAt: Date()
-      )
+      UserProfile(id: userId, userId: userId, displayName: displayName)
     },
-    addXp: { userId, amount in
-      UserProfile(
-        id: userId,
-        userId: userId,
-        displayName: nil,
-        streak: 1,
-        totalXp: amount,
-        level: 1,
-        lastActiveDate: Date(),
-        isAdmin: false,
-        createdAt: Date(),
-        updatedAt: Date()
-      )
+    loadUserState: { userId in
+      UserStateSnapshot(profile: UserProfile(id: userId, userId: userId), week: [], todayDone: [], fromCache: false)
     },
-    fetchUserActivity: { _, _ in nil },
     fetchWeekActivities: { _ in [] },
-    recordDuaCompletion: { _, _, _ in },
     fetchUserProgress: { _ in [] },
-    fetchTodayCompletedDuaIds: { _ in [] },
-    recordPracticeCompletion: { userId, _, xp in
-      UserProfile(
-        id: userId,
-        userId: userId,
-        displayName: nil,
-        streak: 1,
-        totalXp: xp,
-        level: 1,
-        lastActiveDate: Date(),
-        isAdmin: false,
-        createdAt: Date(),
-        updatedAt: Date()
+    doneToday: { _ in [] },
+    recordPracticeCompletion: { userId, duaId, xp in
+      CompletionResult(
+        profile: UserProfile(id: userId, userId: userId, streak: 1, totalXp: xp, level: 1, lastActiveDate: Date()),
+        duaId: duaId,
+        date: StreakRule.dayString(from: Date()),
+        xpAwarded: xp,
+        alreadyDoneToday: false
       )
     },
     resetUserProgress: { userId in
-      UserProfile(
-        id: userId,
-        userId: userId,
-        displayName: nil,
-        streak: 0,
-        totalXp: 0,
-        level: 1,
-        lastActiveDate: nil,
-        isAdmin: false,
-        createdAt: Date(),
-        updatedAt: Date()
-      )
+      UserProfile(id: userId, userId: userId)
     }
   )
 }

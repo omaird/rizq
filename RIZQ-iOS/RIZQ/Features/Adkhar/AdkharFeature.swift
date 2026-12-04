@@ -73,6 +73,8 @@ struct AdkharFeature {
 
     /// Error message from failed data load, nil when no error
     var loadError: String?
+    /// Shown when a completion could not be saved on this device.
+    var saveError: String?
 
     // MARK: - Filter State
 
@@ -159,8 +161,14 @@ struct AdkharFeature {
     case loadFailed(String)
     case streakLoaded(Int)
     case completionsRestored(Set<Int>)
+    /// Forwarded by AppFeature from Home's session load (or a Practice
+    /// completion). Adkhar makes no Firestore calls of its own.
+    case cloudStateUpdated(streak: Int?, completedToday: Set<Int>)
     case toggleHabit(Habit)
     case habitCompleted(Habit)
+    case completionRecorded(CompletionResult)
+    case completionSaveFailed(String)
+    case dismissSaveError
 
     // Quick Practice Actions
     case quickPracticeRequested(Habit)
@@ -188,6 +196,7 @@ struct AdkharFeature {
   @Dependency(\.adkharService) var adkharService
   @Dependency(\.userHabitsClient) var userHabitsClient
   @Dependency(\.authClient) var authClient
+  @Dependency(\.firestoreUserClient) var userClient
 
   var body: some ReducerOf<Self> {
     Reduce { state, action in
@@ -204,7 +213,7 @@ struct AdkharFeature {
         let allDuas = state.availableDuas
         let allJourneyDuas = state.availableJourneyDuas
 
-        return .run { [adkharService, userHabitsClient, authClient] send in
+        return .run { [adkharService, authClient, userClient] send in
           do {
             // User-data: subscribed journeys + custom habits (local, fast).
             async let activeJourneyIdsTask = adkharService.getActiveJourneyIds()
@@ -225,23 +234,11 @@ struct AdkharFeature {
               evening: habits.evening
             ))
 
-            // Cloud user-data: streak + today's completions (requires auth).
-            // Routes through the injected authClient — no Firebase singleton.
+            // Done today: local record (with the server's ticks merged in by
+            // Home's load) ∪ the outbox. No network.
             if let userId = authClient.restoreSession()?.0.id {
-              let streak = try await adkharService.fetchStreak(userId)
-              await send(.streakLoaded(streak))
-
-              let completedIds = try await adkharService.fetchTodayCompletions(userId)
-              if !completedIds.isEmpty {
-                await send(.completionsRestored(completedIds))
-                do {
-                  try await userHabitsClient.syncCompletionsFromCloud(completedIds)
-                } catch {
-                  adkharLogger.error("📱 Failed to sync cloud completions: \(error.localizedDescription, privacy: .public)")
-                }
-              }
-            } else {
-              await send(.streakLoaded(0))
+              let done = await userClient.doneToday(userId)
+              await send(.completionsRestored(done))
             }
           } catch {
             adkharLogger.error("📱 Error loading habits: \(error.localizedDescription, privacy: .public)")
@@ -286,6 +283,44 @@ struct AdkharFeature {
         state.completedIds = ids
         return .none
 
+      case let .cloudStateUpdated(streak, completedToday):
+        if let streak { state.streak = streak }
+        state.completedIds.formUnion(completedToday)
+        return .none
+
+      case let .completionRecorded(result):
+        state.saveError = nil
+        guard result.xpAwarded > 0 else {
+          // Already done today: the tick shows, no XP, nothing queued.
+          return .none
+        }
+        let profile = result.profile
+        state.profileTotalXp = profile.totalXp
+        state.profileLevel = profile.level
+        state.streak = profile.currentStreak()
+        let completedCount = state.completedCount
+        let totalCount = state.totalHabits
+        let streak = state.streak
+        return .run { _ in
+          WidgetDataManager.shared.updateDailyProgress(
+            completedCount: completedCount,
+            totalCount: totalCount,
+            streak: streak,
+            currentXp: profile.totalXp,
+            xpToNextLevel: LevelCalculator.xpNeeded(for: profile.level),
+            level: profile.level,
+            lastActiveDay: result.date
+          )
+        }
+
+      case let .completionSaveFailed(message):
+        state.saveError = message
+        return .none
+
+      case .dismissSaveError:
+        state.saveError = nil
+        return .none
+
       case .toggleHabit(let habit):
         if state.completedIds.contains(habit.id) {
           state.completedIds.remove(habit.id)
@@ -301,53 +336,27 @@ struct AdkharFeature {
         }
 
       case .habitCompleted(let habit):
-        // Capture state values for the effect
-        let completedCount = state.completedCount
-        let totalCount = state.totalHabits
-        let streak = state.streak
         let xpEarned = habit.xpValue
         let duaId = habit.duaId
-        // Project forward what totalXp + level will be after this completion
-        // lands in Firestore. Mirrors the formula FirebaseUserService uses
-        // server-side so the widget reflects the new state immediately.
-        let newTotalXp = state.profileTotalXp + xpEarned
-        let newLevel = LevelCalculator.calculateLevel(from: newTotalXp)
-        let nextLevelXp = LevelCalculator.xpNeeded(for: newLevel)
-        // Update local mirror so the next completion stacks correctly.
-        state.profileTotalXp = newTotalXp
-        state.profileLevel = newLevel
 
-        return .run { [adkharService, userHabitsClient, authClient] _ in
-          // Update widget with current progress
-          WidgetDataManager.shared.updateDailyProgress(
-            completedCount: completedCount,
-            totalCount: totalCount,
-            streak: streak,
-            currentXp: newTotalXp,
-            xpToNextLevel: nextLevelXp,
-            level: newLevel,
-            // A habit was completed just now, so today is the last active day.
-            lastActiveDay: StreakRule.dayString(from: Date())
-          )
-
-          // Persist completion to local storage (fast, offline-safe cache)
+        return .run { [userHabitsClient, authClient, userClient] send in
+          // Local tick (offline-safe; an untick removes it).
           do {
             _ = try await userHabitsClient.completeHabit(String(duaId), xpEarned)
-            adkharLogger.info("Cached completion locally: dua \(duaId, privacy: .public)")
           } catch {
             adkharLogger.error("Failed to cache completion locally: \(error.localizedDescription, privacy: .public)")
           }
 
-          // Persist completion to Firestore (cloud source of truth). Routes
-          // through the injected authClient instead of touching the Firebase
-          // singleton directly, so tests can override.
           guard let userId = authClient.restoreSession()?.0.id else { return }
 
+          // The one completion path: XP once per dua per day, then the outbox.
+          // An untick followed by a tick lands here again and pays nothing.
           do {
-            try await adkharService.recordCompletion(userId, duaId, xpEarned)
-            adkharLogger.info("Recorded completion to Firestore: dua \(duaId, privacy: .public), xp: \(xpEarned, privacy: .public)")
+            let result = try await userClient.recordPracticeCompletion(userId, duaId, xpEarned)
+            await send(.completionRecorded(result))
           } catch {
-            adkharLogger.error("Error recording completion to Firestore: \(error.localizedDescription, privacy: .public)")
+            adkharLogger.error("Could not save completion: \(error.localizedDescription, privacy: .public)")
+            await send(.completionSaveFailed("This completion could not be saved. Please try again."))
           }
         }
 
@@ -523,12 +532,6 @@ struct AdkharServiceClient: Sendable {
     _ customHabits: [CustomHabit]
   ) -> (morning: [Habit], anytime: [Habit], evening: [Habit])
 
-  /// Fetches the user's current streak
-  var fetchStreak: @Sendable (String) async throws -> Int
-  /// Records a dua completion and awards XP
-  var recordCompletion: @Sendable (String, Int, Int) async throws -> Void
-  /// Fetches today's completed dua IDs for restoring state
-  var fetchTodayCompletions: @Sendable (String) async throws -> Set<Int>
   /// Gets active journey IDs from local storage
   var getActiveJourneyIds: @Sendable () async throws -> [Int]
   /// Gets user-added custom habits from local storage
@@ -538,7 +541,6 @@ struct AdkharServiceClient: Sendable {
 
 extension AdkharServiceClient: DependencyKey {
   static let liveValue: AdkharServiceClient = {
-    let firestoreService = FirestoreService()
     let habitStorage = ServiceContainer.shared.habitStorage
 
     return AdkharServiceClient(
@@ -549,36 +551,6 @@ extension AdkharServiceClient: DependencyKey {
           allJourneyDuas: allJourneyDuas,
           customHabits: customHabits
         )
-      },
-
-      fetchStreak: { userId in
-        // The streak to SHOW: 0 when the last active day is older than
-        // yesterday. Computed, not written (docs/DATA-CONTRACT.md).
-        guard let profile = try await firestoreService.fetchUserProfile(userId: userId) else {
-          return 0
-        }
-        return StreakRule.displayStreak(
-          stored: profile.streak,
-          lastActive: profile.lastActiveDate,
-          now: Date()
-        )
-      },
-
-      recordCompletion: { userId, duaId, xpEarned in
-        // Updates user_activity, user_progress, AND user_profiles.totalXp so
-        // completions reflect on Home and XP is properly awarded.
-        _ = try await firestoreService.recordPracticeCompletion(
-          userId: userId,
-          duaId: duaId,
-          xp: xpEarned
-        )
-      },
-
-      fetchTodayCompletions: { userId in
-        if let activity = try await firestoreService.fetchUserActivity(userId: userId, date: Date()) {
-          return Set(activity.duasCompleted)
-        }
-        return []
       },
 
       getActiveJourneyIds: {
@@ -594,9 +566,6 @@ extension AdkharServiceClient: DependencyKey {
 
   static let testValue = AdkharServiceClient(
     computeHabits: { _, _, _, _ in ([], [], []) },
-    fetchStreak: { _ in 7 },
-    recordCompletion: { _, _, _ in },
-    fetchTodayCompletions: { _ in [] },
     getActiveJourneyIds: { [] },
     getCustomHabits: { [] },
   )
@@ -627,9 +596,6 @@ extension AdkharServiceClient: DependencyKey {
       ]
       return (morning, [], evening)
     },
-    fetchStreak: { _ in 7 },
-    recordCompletion: { _, _, _ in },
-    fetchTodayCompletions: { _ in [] },
     getActiveJourneyIds: { [1, 2] },
     getCustomHabits: { [] },
   )

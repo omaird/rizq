@@ -24,6 +24,8 @@ struct PracticeFeature {
     // XP persistence state
     var isSavingCompletion: Bool = false
     var xpEarned: Int = 0
+    /// Shown when the completion could not be saved on this device.
+    var saveError: String?
 
     // Computed properties
     var progress: Double {
@@ -72,7 +74,9 @@ struct PracticeFeature {
     case decrementCounter
     case resetCounter
     case completionReached
-    case completionSaved(UserProfile)
+    /// The user and whether this dua is already done today (XP once per day).
+    case todayStatusLoaded(userId: String, doneToday: Bool)
+    case completionSaved(CompletionResult)
     case completionSaveFailed(String)
     case dismissCelebration
     case tabSelected(ContextTab)
@@ -86,6 +90,8 @@ struct PracticeFeature {
     enum Delegate: Equatable {
       case duaCompleted(duaId: Int, xpEarned: Int)
       case profileUpdated(UserProfile)
+      /// For AppFeature: start the flush debounce and update Home and Adkhar.
+      case completionRecorded(CompletionResult)
     }
   }
 
@@ -93,13 +99,26 @@ struct PracticeFeature {
   @Dependency(\.haptics) var haptics
   @Dependency(\.sound) var sound
   @Dependency(\.firestoreUserClient) var userClient
+  @Dependency(\.authClient) var authClient
 
   var body: some ReducerOf<Self> {
     Reduce { state, action in
       switch action {
       case .onAppear:
-        // Pre-warm audio so the first counter tap has no decode latency.
-        return .run { [sound] _ in sound.prepare() }
+        // Pre-warm audio so the first counter tap has no decode latency, and
+        // find out whether this dua is already done today (local, no network).
+        let duaId = state.dua?.id
+        return .run { [sound, authClient, userClient] send in
+          sound.prepare()
+          guard let duaId, let userId = authClient.restoreSession()?.0.id else { return }
+          let done = await userClient.doneToday(userId)
+          await send(.todayStatusLoaded(userId: userId, doneToday: done.contains(duaId)))
+        }
+
+      case let .todayStatusLoaded(userId, doneToday):
+        if state.userId == nil { state.userId = userId }
+        state.alreadyCompletedToday = doneToday
+        return .none
 
       case .setDua(let dua):
         state.dua = dua
@@ -189,29 +208,36 @@ struct PracticeFeature {
           try? await clock.sleep(for: .milliseconds(300))
           haptics.celebration()
 
-          // Persist completion to Firestore using recordPracticeCompletion
-          // This atomically updates user_activity, user_progress, AND user_profiles.totalXp
+          // The one completion path: XP once per dua per day, then the outbox
+          // (sent as one batch later). No Firestore call here.
           do {
-            let updatedProfile = try await userClient.recordPracticeCompletion(userId, duaId, xp)
-            await send(.completionSaved(updatedProfile))
-            await send(.delegate(.duaCompleted(duaId: duaId, xpEarned: xp)))
-            await send(.delegate(.profileUpdated(updatedProfile)))
+            let result = try await userClient.recordPracticeCompletion(userId, duaId, xp)
+            await send(.completionSaved(result))
+            await send(.delegate(.duaCompleted(duaId: duaId, xpEarned: result.xpAwarded)))
+            await send(.delegate(.completionRecorded(result)))
+            if result.xpAwarded > 0 {
+              await send(.delegate(.profileUpdated(result.profile)))
+            }
           } catch {
             await send(.completionSaveFailed(error.localizedDescription))
-            // Still notify delegate of completion even if save failed
-            await send(.delegate(.duaCompleted(duaId: duaId, xpEarned: xp)))
           }
         }
 
-      case .completionSaved:
+      case let .completionSaved(result):
         state.isSavingCompletion = false
-        // Profile updated successfully - parent will be notified via delegate
+        state.saveError = nil
+        if result.alreadyDoneToday {
+          // Done earlier today: show it done, but no XP was added.
+          state.xpEarned = 0
+          state.alreadyCompletedToday = true
+        }
         return .none
 
       case .completionSaveFailed(let error):
         state.isSavingCompletion = false
-        // Log error but don't show to user - completion still counts locally
+        state.xpEarned = 0
         logger.error("Failed to save completion: \(error, privacy: .public)")
+        state.saveError = "This completion could not be saved. Please try again."
         return .none
 
       case .dismissCelebration:
