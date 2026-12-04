@@ -159,12 +159,18 @@ test.describe('By Heart proof on dua 3', () => {
     await expect(page.locator('[data-byheart-line]')).toBeFocused();
     await expect(counter(page)).toHaveText('0 / 1');
 
+    // The saved level comes back after a reload (no forced level this time).
+    await page.goto('/practice/3');
+    await page.locator('[data-byheart-line]').waitFor();
+    await expect(page.getByText('Level 3 of 5')).toBeVisible();
+    await expect(page.locator('.sr-only', { hasText: 'hidden word' })).toHaveCount(7);
+
     // A plain tap on the card still counts (the card itself is unchanged).
     await page.getByText('Tap anywhere to count').click();
     await expect(page.getByText('Completed!').first()).toBeVisible();
   });
 
-  test('peek shows hidden lines, by pointer hold and by keyboard toggle', async ({ page }) => {
+  test('peek shows hidden words, by keyboard toggle and by pointer hold', async ({ page }) => {
     await openProof(page, 4);
     const peek = page.getByRole('button', { name: 'Peek' });
     await peek.focus();
@@ -173,6 +179,14 @@ test.describe('By Heart proof on dua 3', () => {
     await expect(page.locator('.sr-only', { hasText: 'hidden word' })).toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(peek).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.sr-only', { hasText: 'hidden word' })).toHaveCount(9);
+
+    // Pointer: everything shows while the button is held, and hides on release.
+    await peek.hover();
+    await page.mouse.down();
+    await expect(page.locator('.sr-only', { hasText: 'hidden word' })).toHaveCount(0);
+    await expect(page.getByText('Transliteration hidden')).toBeHidden();
+    await page.mouse.up();
     await expect(page.locator('.sr-only', { hasText: 'hidden word' })).toHaveCount(9);
     await expect(counter(page)).toHaveText('0 / 1');
   });
