@@ -227,6 +227,8 @@ struct HomeFeature {
   }
 
   @Dependency(\.continuousClock) var clock
+  @Dependency(\.date.now) var now
+  @Dependency(\.calendar) var calendar
   @Dependency(\.firestoreUserClient) var userClient
   @Dependency(\.adkharService) var adkharService
 
@@ -294,15 +296,18 @@ struct HomeFeature {
 
       case .profileLoaded(let profile):
         let previousStreak = state.streak
+        // The streak to SHOW: 0 when the last active day is older than
+        // yesterday (local). Computed here, never written to Firestore.
+        let shownStreak = profile.currentStreak(now: now, calendar: calendar)
         state.isLoading = false
         state.loadError = nil
         state.profileDisplayName = profile.displayName
-        state.streak = profile.streak
+        state.streak = shownStreak
         state.totalXp = profile.totalXp
         state.level = profile.level
 
         // Trigger streak animation if streak increased
-        if previousStreak > 0 && profile.streak > previousStreak {
+        if previousStreak > 0 && shownStreak > previousStreak {
           state.isStreakAnimating = true
           return .merge(
             .send(.evaluateAchievements),
