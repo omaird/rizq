@@ -15,6 +15,12 @@ import { RippleEffect } from "@/components/animations/RippleEffect";
 import { PracticeContextTabs } from "@/components/dua/PracticeContextTabs";
 import { DuaContextView } from "@/components/dua/DuaContextView";
 import { hasContext } from "@/types/dua";
+// By Heart proof (dev only, dua 3): see src/components/byheart/.
+import { useByHeartProof } from "@/components/byheart/useByHeartProof";
+import { ByHeartText } from "@/components/byheart/ByHeartText";
+import { ByHeartControls, HiddenLine } from "@/components/byheart/ByHeartControls";
+// Production builds fold this to `() => null`, so the proof code is not shipped.
+const useByHeartProofDev = import.meta.env.DEV ? useByHeartProof : () => null;
 
 export default function PracticePage() {
   const { duaId } = useParams();
@@ -50,6 +56,7 @@ export default function PracticePage() {
 
   const currentDua = filteredDuas[currentDuaIndex];
   const alreadyCompletedToday = currentDua ? hasCompletedToday(currentDua.id) : false;
+  const byHeart = useByHeartProofDev(currentDua); // By Heart proof: null unless dev + dua 3
 
   useEffect(() => {
     // Reset state when dua changes
@@ -258,6 +265,19 @@ export default function PracticePage() {
               transition={{ delay: 0.3 }}
             >
               {/* Arabic Text */}
+              {import.meta.env.DEV && byHeart ? (
+                // By Heart proof hook-in: same classes, words as boxes.
+                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
+                  <ByHeartText
+                    ref={byHeart.lineRef}
+                    className="mb-6 text-arabic text-3xl leading-[2] text-foreground"
+                    tokens={byHeart.tokens}
+                    hidden={byHeart.hidden}
+                    words={byHeart.words}
+                    wordsUnreviewed={byHeart.wordsUnreviewed}
+                  />
+                </motion.div>
+              ) : (
               <motion.p
                 className="mb-6 text-arabic text-3xl leading-[2] text-foreground"
                 initial={{ opacity: 0, y: 10 }}
@@ -266,6 +286,7 @@ export default function PracticePage() {
               >
                 {currentDua.arabic}
               </motion.p>
+              )}
 
               {/* Divider */}
               <div className="islamic-divider mb-4">
@@ -273,8 +294,12 @@ export default function PracticePage() {
               </div>
 
               {/* Transliteration */}
+              {/* By Heart proof hook-in: hidden lines from level 3 / 5 */}
+              {import.meta.env.DEV && byHeart?.visibility.hideTransliteration && !byHeart.isPeeking && !byHeart.isRevealed && (
+                <HiddenLine label="Transliteration hidden" />
+              )}
               <AnimatePresence>
-                {showTransliteration && (
+                {showTransliteration && !(import.meta.env.DEV && byHeart?.visibility.hideTransliteration && !byHeart.isPeeking && !byHeart.isRevealed) && (
                   <motion.p
                     className="mb-4 text-sm italic text-muted-foreground"
                     initial={{ opacity: 0, height: 0 }}
@@ -288,6 +313,9 @@ export default function PracticePage() {
               </AnimatePresence>
 
               {/* Translation */}
+              {import.meta.env.DEV && byHeart?.visibility.hideTranslation && !byHeart.isPeeking && !byHeart.isRevealed ? (
+                <HiddenLine label="Translation hidden" />
+              ) : (
               <motion.p
                 className="text-sm text-foreground/80 leading-relaxed"
                 initial={{ opacity: 0 }}
@@ -296,6 +324,7 @@ export default function PracticePage() {
               >
                 {currentDua.translation}
               </motion.p>
+              )}
 
               {/* Counter Circle */}
               <div className="mt-8 flex flex-col items-center gap-4">
@@ -348,6 +377,9 @@ export default function PracticePage() {
               </div>
             </motion.div>
           </RippleEffect>
+
+          {/* By Heart proof hook-in: controls sit outside the counting card */}
+          {import.meta.env.DEV && byHeart && <ByHeartControls state={byHeart} />}
 
           {/* Action Buttons */}
           <motion.div
