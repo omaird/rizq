@@ -77,6 +77,20 @@ their streak. Now:
 - An old web string holds the UTC day. It can be off by one day from the local
   day. This cannot be repaired, and the rules above tolerate it.
 
+Other things to know about the switch:
+
+- **Old app versions.** An iOS build from before this change reads only a
+  `Timestamp`. After the new web or iOS app writes the string, that old build
+  sees "no date" and sets the streak to 1 on its next completion. Users must
+  update the iOS app.
+- **Old web day keys.** Old web builds also used the UTC day for the
+  `user_activity` document ID and for the completion keys in `localStorage`
+  (`rizq_user_habits`). Those documents are not renamed. For a user west of UTC
+  (or east, in the early morning), an activity saved in the hours where the UTC
+  day and the local day differ sits under the neighbour day. Once, at the
+  switch, today's ticks can disappear from the web and the same dua can be done
+  again for XP. Old days in the week calendar can be one day off.
+
 ## `user_profiles/{uid}`
 
 One document per user. Document ID is the Firebase Auth uid.
@@ -189,6 +203,12 @@ Still open (not fixed here; listed so nobody is surprised):
 - A user with two devices in different time zones gets the day of the device
   that wrote last.
 - A device with a wrong clock writes a wrong day. Nothing checks it.
+- **iOS widget.** Only an Adkhar habit completion saves the last active day
+  for the widget (`widget_last_active_day`). A user who practises only in the
+  Practice tab gets a widget that shows 0 two days after their last Adkhar
+  tick. The streak number sent to the widget is also the number from before
+  that completion, so it can be one low on the first completion of a day. The
+  widget needs its own data path; that is not built.
 - The streak shown is computed when the profile loads (web: on each render;
   iOS Home and Adkhar: on each load; iOS widget: on each timeline refresh). A
   screen left open across midnight shows the old number until it reloads.
