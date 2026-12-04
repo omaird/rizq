@@ -1,52 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
-import { collection, getDocs, orderBy, query } from 'firebase/firestore';
-import { getDb } from '@/lib/firebase';
-import type { DuaWithRelations, Category, Collection } from '@/types/db-rows';
+import {
+  getContent,
+  type FsCategoryDoc,
+  type FsCollectionDoc,
+  type FsDuaDoc,
+  type RawContent,
+} from '@/lib/contentStore';
+import type { Category, Collection } from '@/types/db-rows';
 import type { Dua, DuaCategory, DuaContext, DuaDifficulty } from '@/types/dua';
 
+// Content comes from the bundled content.json (or a newer cached copy), not
+// from Firestore. See src/lib/contentStore.ts. These queries never go stale on
+// their own; useContentSync invalidates them when a newer version arrives.
+
 // ---------------------------------------------------------------------------
-// Firestore mappers
+// Mappers
 // ---------------------------------------------------------------------------
 
-// Firestore document shape for a dua (per scripts/seed-firestore.cjs)
-interface FsDuaDoc {
-  id?: number;
-  categoryId?: number | null;
-  collectionId?: number | null;
-  titleEn?: string;
-  titleAr?: string | null;
-  arabicText?: string;
-  transliteration?: string | null;
-  translationEn?: string | null;
-  source?: string | null;
-  repetitions?: number;
-  bestTime?: string | null;
-  difficulty?: string | null;
-  estDurationSec?: number | null;
-  rizqBenefit?: string | null;
-  context?: string | null;
-  propheticContext?: string | null;
-  xpValue?: number;
-}
-
-interface FsCategoryDoc {
-  id?: number;
-  name?: string;
-  slug?: string;
-  description?: string | null;
-  emoji?: string | null;
-}
-
-interface FsCollectionDoc {
-  id?: number;
-  name?: string;
-  slug?: string;
-  description?: string | null;
-  isPremium?: boolean;
-}
-
-// Map a Firestore dua doc + resolved category slug into a frontend Dua.
-function mapFsDuaToFrontend(
+// Map a raw dua + resolved category slug into a frontend Dua.
+export function mapFsDuaToFrontend(
   docId: string,
   data: FsDuaDoc,
   categorySlugById: Map<number, string>
@@ -75,98 +47,81 @@ function mapFsDuaToFrontend(
     xpValue: data.xpValue ?? 0,
     repetitions: data.repetitions ?? 1,
     context,
+    words: Array.isArray(data.words) ? data.words : undefined,
+    sourceReference: data.sourceReference ?? null,
+    reviewStatus: data.reviewStatus,
   };
 }
 
-// Build a `categoryId -> slug` map from a fresh Firestore fetch.
-async function fetchCategorySlugMap(): Promise<Map<number, string>> {
-  const db = getDb();
-  const snap = await getDocs(collection(db, 'categories'));
+// Build a `categoryId -> slug` map.
+export function categorySlugMap(categories: FsCategoryDoc[]): Map<number, string> {
   const map = new Map<number, string>();
-  for (const d of snap.docs) {
-    const data = d.data() as FsCategoryDoc;
-    const numericId = typeof data.id === 'number' ? data.id : Number(d.id);
-    if (Number.isFinite(numericId) && typeof data.slug === 'string') {
-      map.set(numericId, data.slug);
+  for (const c of categories) {
+    if (typeof c.id === 'number' && typeof c.slug === 'string') {
+      map.set(c.id, c.slug);
     }
   }
   return map;
 }
 
 // ---------------------------------------------------------------------------
-// Firestore fetchers
+// Selectors over the content store (pure)
 // ---------------------------------------------------------------------------
 
-async function fetchDuasFirestore(): Promise<Dua[]> {
-  const db = getDb();
-  const [categorySlugById, duasSnap] = await Promise.all([
-    fetchCategorySlugMap(),
-    getDocs(query(collection(db, 'duas'), orderBy('id'))),
-  ]);
-
-  return duasSnap.docs.map((d) =>
-    mapFsDuaToFrontend(d.id, d.data() as FsDuaDoc, categorySlugById)
-  );
+export function selectDuas(content: RawContent): Dua[] {
+  const slugs = categorySlugMap(content.categories);
+  return [...content.duas]
+    .sort((a, b) => (a.id ?? 0) - (b.id ?? 0))
+    .map((d) => mapFsDuaToFrontend(String(d.id), d, slugs));
 }
 
-async function fetchCategoriesFirestore(): Promise<Category[]> {
-  const db = getDb();
-  const snap = await getDocs(collection(db, 'categories'));
-  const categories: Category[] = snap.docs.map((d) => {
-    const data = d.data() as FsCategoryDoc;
-    const numericId = typeof data.id === 'number' ? data.id : Number(d.id);
-    return {
-      id: numericId,
-      name: data.name ?? '',
-      slug: data.slug ?? '',
-      description: data.description ?? null,
-    };
-  });
-  // Match Neon ORDER BY name ASC
+export function selectCategories(content: RawContent): Category[] {
+  const categories: Category[] = content.categories.map((c: FsCategoryDoc) => ({
+    id: c.id ?? 0,
+    name: c.name ?? '',
+    slug: c.slug ?? '',
+    description: c.description ?? null,
+  }));
   categories.sort((a, b) => a.name.localeCompare(b.name));
   return categories;
 }
 
-async function fetchCollectionsFirestore(): Promise<Collection[]> {
-  const db = getDb();
-  const snap = await getDocs(collection(db, 'collections'));
-  const collections: Collection[] = snap.docs.map((d) => {
-    const data = d.data() as FsCollectionDoc;
-    const numericId = typeof data.id === 'number' ? data.id : Number(d.id);
-    return {
-      id: numericId,
-      name: data.name ?? '',
-      slug: data.slug ?? '',
-      description: data.description ?? null,
-      is_premium: data.isPremium ?? false,
-    };
-  });
-  // Match Neon ORDER BY name ASC
+export function selectCollections(content: RawContent): Collection[] {
+  const collections: Collection[] = content.collections.map((c: FsCollectionDoc) => ({
+    id: c.id ?? 0,
+    name: c.name ?? '',
+    slug: c.slug ?? '',
+    description: c.description ?? null,
+    is_premium: c.isPremium ?? false,
+  }));
   collections.sort((a, b) => a.name.localeCompare(b.name));
   return collections;
 }
 
 // ---------------------------------------------------------------------------
-// Public hooks (Firestore-only post-decommission)
+// Public hooks
 // ---------------------------------------------------------------------------
 
 export function useDuas() {
   return useQuery({
     queryKey: ['duas'],
-    queryFn: fetchDuasFirestore,
+    queryFn: async () => selectDuas(getContent()),
+    staleTime: Infinity,
   });
 }
 
 export function useCategories() {
   return useQuery({
     queryKey: ['categories'],
-    queryFn: fetchCategoriesFirestore,
+    queryFn: async () => selectCategories(getContent()),
+    staleTime: Infinity,
   });
 }
 
 export function useCollections() {
   return useQuery({
     queryKey: ['collections'],
-    queryFn: fetchCollectionsFirestore,
+    queryFn: async () => selectCollections(getContent()),
+    staleTime: Infinity,
   });
 }

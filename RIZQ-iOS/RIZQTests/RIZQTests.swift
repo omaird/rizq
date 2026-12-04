@@ -11,6 +11,8 @@ final class RIZQTests: XCTestCase {
   func testTabSelection() async {
     let store = TestStore(initialState: AppFeature.State()) {
       AppFeature()
+    } withDependencies: {
+      $0.authClient.restoreSession = { nil }
     }
     // Use non-exhaustive testing since tab selection triggers cascading effects
     // (e.g., .adkhar(.becameActive) → .refreshData → Firestore fetches)
@@ -940,6 +942,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     store.exhaustivity = .off
@@ -961,6 +964,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     let morningHabits = [
@@ -992,6 +996,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     await store.send(.loadFailed("Network error")) {
@@ -1011,6 +1016,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     store.exhaustivity = .off
@@ -1039,6 +1045,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     store.exhaustivity = .off
@@ -1067,6 +1074,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     store.exhaustivity = .off
@@ -1091,6 +1099,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     store.exhaustivity = .off
@@ -1123,6 +1132,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     store.exhaustivity = .off
@@ -1158,6 +1168,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     await store.send(.streakLoaded(7)) {
@@ -1173,6 +1184,7 @@ final class AdkharFeatureTests: XCTestCase {
       $0.continuousClock = ImmediateClock()
       $0.adkharService = .testValue
       $0[HapticClient.self] = .testValue
+      $0.authClient.restoreSession = { nil }
     }
 
     await store.send(.completionsRestored([1, 2, 3])) {

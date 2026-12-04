@@ -9,7 +9,7 @@ const sections: LegalSection[] = [
     heading: "The short version",
     body: (
       <ul>
-        <li>Razzaq is free. There are no ads.</li>
+        <li>RIZQ is free. There are no ads.</li>
         <li>We do not sell your data. We do not share it with advertisers.</li>
         <li>We keep only what the app needs to show your practice and progress.</li>
       </ul>
@@ -121,7 +121,7 @@ export default function PrivacyPage() {
     <LegalPageLayout
       title="Privacy"
       lastUpdated="3 December 2026"
-      intro="This page says what the Razzaq web app stores about you, where it is kept, and who can see it."
+      intro="This page says what the RIZQ web app stores about you, where it is kept, and who can see it."
       sections={sections}
     />
   );

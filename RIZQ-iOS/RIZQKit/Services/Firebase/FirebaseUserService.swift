@@ -26,8 +26,12 @@ public protocol FirebaseUserServiceProtocol: Sendable {
   /// Get or create a user profile (fetches if exists, creates if not).
   func getOrCreateUserProfile(userId: String, displayName: String?) async throws -> UserProfile
 
-  /// Add XP to a user's profile, updating level and streak as needed.
-  func addXp(userId: String, amount: Int) async throws -> UserProfile
+  /// Profile (1 read) + last 7 days (one query) once per session, with pending
+  /// outbox items applied. Falls back to the device copy when the cloud fails.
+  func loadUserState(userId: String) async throws -> UserStateSnapshot
+
+  /// Dua IDs done today: local record (with today's server IDs) ∪ outbox. No network.
+  func doneToday(userId: String) async -> Set<Int>
 
   // MARK: - User Activity
 
@@ -37,12 +41,6 @@ public protocol FirebaseUserServiceProtocol: Sendable {
   /// Fetch activities for the last 7 days.
   func fetchWeekActivities(userId: String) async throws -> [UserActivity]
 
-  /// Get today's activity (creates empty one if doesn't exist).
-  func getTodayActivity(userId: String) async throws -> UserActivity
-
-  /// Record a dua completion for a user.
-  func recordDuaCompletion(userId: String, duaId: Int, xpEarned: Int) async throws
-
   // MARK: - User Progress
 
   /// Fetch all progress records for a user.
@@ -51,13 +49,11 @@ public protocol FirebaseUserServiceProtocol: Sendable {
   /// Fetch progress for a specific dua.
   func fetchDuaProgress(userId: String, duaId: Int) async throws -> UserProgress?
 
-  /// Update progress for a specific dua (increment completion count).
-  func updateDuaProgress(userId: String, duaId: Int) async throws
+  // MARK: - Completion (the one path)
 
-  // MARK: - Batch Operations
-
-  /// Record a complete practice session (activity + progress + XP).
-  func recordPracticeCompletion(userId: String, duaId: Int, xp: Int) async throws -> UserProfile
+  /// Record a completion locally: XP-once check, outbox, optimistic profile.
+  /// No Firestore call; the outbox sends it later.
+  func recordPracticeCompletion(userId: String, duaId: Int, xp: Int) async throws -> CompletionResult
 
   /// Reset all user progress (XP, level, streak, activity, progress).
   func resetUserProgress(userId: String) async throws -> UserProfile
@@ -78,8 +74,13 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
   private let userActivityCollection = "user_activity"
   private let userProgressCollection = "user_progress"
 
-  public init() {
+  private let outbox: SyncOutbox
+  private let snapshots: UserSnapshotStore
+
+  public init(outbox: SyncOutbox = .shared, snapshots: UserSnapshotStore = .shared) {
     // Firestore is accessed lazily to ensure FirebaseApp.configure() has been called
+    self.outbox = outbox
+    self.snapshots = snapshots
   }
 
   // MARK: - Date Formatting
@@ -176,45 +177,14 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
   }
 
   public func getOrCreateUserProfile(userId: String, displayName: String?) async throws -> UserProfile {
+    // Honour the quota pause: show the device copy instead of reading.
+    if QuotaGuard.isPaused(), let local = await snapshots.profile(userId: userId) {
+      return local.profile
+    }
     if let existing = try await fetchUserProfile(userId: userId) {
       return existing
     }
     return try await createUserProfile(userId: userId, displayName: displayName)
-  }
-
-  public func addXp(userId: String, amount: Int) async throws -> UserProfile {
-    logger.info("Adding \(amount) XP to user: \(userId)")
-
-    guard let profile = try await fetchUserProfile(userId: userId) else {
-      throw FirebaseUserError.userNotFound(userId)
-    }
-
-    // Update XP and level
-    let newTotalXp = profile.totalXp + amount
-    let newLevel = LevelCalculator.calculateLevel(from: newTotalXp)
-
-    // Update streak based on last active date
-    let now = Date()
-    let newStreak = StreakRule.nextStreak(
-      stored: profile.streak,
-      lastActive: profile.lastActiveDate,
-      now: now
-    )
-
-    let updatedProfile = UserProfile(
-      id: profile.id,
-      userId: profile.userId,
-      displayName: profile.displayName,
-      streak: newStreak,
-      totalXp: newTotalXp,
-      level: newLevel,
-      lastActiveDate: now,
-      isAdmin: profile.isAdmin,
-      createdAt: profile.createdAt,
-      updatedAt: now
-    )
-
-    return try await updateUserProfile(updatedProfile)
   }
 
   // MARK: - User Activity Operations
@@ -284,63 +254,6 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
     }
   }
 
-  public func getTodayActivity(userId: String) async throws -> UserActivity {
-    let today = Date()
-    if let activity = try await fetchUserActivity(userId: userId, date: today) {
-      return activity
-    }
-
-    let dateStr = dateString(from: today)
-    let dateComponents = dateStr.split(separator: "-")
-    let activityId = Int(dateComponents.joined()) ?? 0
-
-    return UserActivity(
-      id: activityId,
-      userId: userId,
-      date: today,
-      duasCompleted: [],
-      xpEarned: 0
-    )
-  }
-
-  public func recordDuaCompletion(userId: String, duaId: Int, xpEarned: Int) async throws {
-    logger.info("Recording dua completion for userId: \(userId), duaId: \(duaId), xp: \(xpEarned)")
-
-    let today = dateString(from: Date())
-    let docRef = db.collection(userActivityCollection)
-      .document(userId)
-      .collection("dates")
-      .document(today)
-
-    _ = try await db.runTransaction { transaction, errorPointer in
-      do {
-        let snapshot = try transaction.getDocument(docRef)
-
-        var duasCompleted = snapshot.data()?["duasCompleted"] as? [Int] ?? []
-        var currentXp = snapshot.data()?["xpEarned"] as? Int ?? 0
-
-        if !duasCompleted.contains(duaId) {
-          duasCompleted.append(duaId)
-        }
-        currentXp += xpEarned
-
-        transaction.setData([
-          "userId": userId,
-          "date": today,
-          "duasCompleted": duasCompleted,
-          "xpEarned": currentXp
-        ], forDocument: docRef, merge: true)
-
-        return nil
-      } catch {
-        errorPointer?.pointee = error as NSError
-        return nil
-      }
-    }
-
-    logger.info("Recorded dua completion for userId: \(userId)")
-  }
-
   // MARK: - User Progress Operations
 
   public func fetchUserProgress(userId: String) async throws -> [UserProgress] {
@@ -393,45 +306,89 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
     )
   }
 
-  public func updateDuaProgress(userId: String, duaId: Int) async throws {
-    logger.info("Updating dua progress for userId: \(userId), duaId: \(duaId)")
+  // MARK: - Completion (the one path)
 
-    let docRef = db.collection(userProgressCollection)
-      .document(userId)
-      .collection("duas")
-      .document(String(duaId))
+  public func recordPracticeCompletion(userId: String, duaId: Int, xp: Int) async throws -> CompletionResult {
+    let now = Date()
+    let today = StreakRule.dayString(from: now)
+    let base = await snapshots.profile(userId: userId)
+      ?? LocalProfile(profile: UserProfile(id: userId, userId: userId), serverBased: false)
 
-    _ = try await db.runTransaction { transaction, errorPointer in
-      do {
-        let snapshot = try transaction.getDocument(docRef)
-        let currentCount = snapshot.data()?["completedCount"] as? Int ?? 0
-
-        transaction.setData([
-          "userId": userId,
-          "duaId": duaId,
-          "completedCount": currentCount + 1,
-          "lastCompleted": Timestamp(date: Date())
-        ], forDocument: docRef, merge: true)
-
-        return nil
-      } catch {
-        errorPointer?.pointee = error as NSError
-        return nil
-      }
+    // Check, mark and queue in one synchronous actor step (XP once per day).
+    guard let item = await outbox.recordIfNotDone(
+      userId: userId,
+      duaId: duaId,
+      xp: xp,
+      date: today,
+      at: Int64(now.timeIntervalSince1970 * 1000)
+    ) else {
+      logger.info("Dua \(duaId, privacy: .public) already done today; no XP")
+      return CompletionResult(profile: base.profile, duaId: duaId, date: today, xpAwarded: 0, alreadyDoneToday: true)
     }
 
-    logger.info("Updated dua progress for userId: \(userId), duaId: \(duaId)")
+    // Optimistic device copy (profile + week), updated atomically.
+    let updated = await snapshots.applyCompletions([item], userId: userId, fallback: base)
+    return CompletionResult(profile: updated.profile, duaId: duaId, date: today, xpAwarded: xp, alreadyDoneToday: false)
   }
 
-  // MARK: - Batch Operations
+  public func doneToday(userId: String) async -> Set<Int> {
+    await outbox.doneToday(userId: userId, today: StreakRule.dayString(from: Date()))
+  }
 
-  public func recordPracticeCompletion(userId: String, duaId: Int, xp: Int) async throws -> UserProfile {
-    logger.info("Recording practice completion for userId: \(userId), duaId: \(duaId), xp: \(xp)")
+  // MARK: - Session load
 
-    // Update activity, progress, and XP
-    try await recordDuaCompletion(userId: userId, duaId: duaId, xpEarned: xp)
-    try await updateDuaProgress(userId: userId, duaId: duaId)
-    return try await addXp(userId: userId, amount: xp)
+  public func loadUserState(userId: String) async throws -> UserStateSnapshot {
+    let today = StreakRule.dayString(from: Date())
+    if QuotaGuard.isPaused() {
+      logger.info("Cloud paused; showing the device copy")
+      return try await cachedState(userId: userId, today: today)
+    }
+    do {
+      var profile: UserProfile
+      if let fetched = try await fetchUserProfile(userId: userId) {
+        profile = fetched
+      } else {
+        profile = try await createUserProfile(userId: userId, displayName: nil)
+      }
+      let serverWeek = try await fetchWeekActivities(userId: userId)
+      var week = serverWeek
+
+      // The week read succeeded: settle batches stamped by an earlier run
+      // (arrived → dropped; lost → un-stamped, so they count below and are
+      // sent by the next flush).
+      let weekDays = Set((0..<7).map { StreakRule.dayString(offset: -$0, from: Date()) })
+      await outbox.settleEarlierBatches(userId: userId, serverWeek: serverWeek, weekDays: weekDays)
+
+      // Items not yet handed to the SDK are not in the server copy.
+      let unsent = await outbox.unsentItems(userId: userId)
+      profile = OutboxMath.apply(unsent, to: profile)
+      week = OutboxMath.overlay(unsent, on: week, userId: userId)
+
+      await snapshots.saveProfile(LocalProfile(profile: profile, serverBased: true), userId: userId)
+      await snapshots.saveWeek(week, userId: userId)
+
+      let serverToday = week.first { StreakRule.dayString(from: $0.date) == today }?.duasCompleted ?? []
+      await outbox.markDoneToday(userId: userId, today: today, ids: serverToday)
+      let done = await outbox.doneToday(userId: userId, today: today)
+      return UserStateSnapshot(profile: profile, week: week, todayDone: done, fromCache: false)
+    } catch {
+      QuotaGuard.pauseIfQuota(error)
+      logger.error("Cloud load failed: \(error.localizedDescription, privacy: .public)")
+      if let cached = try? await cachedState(userId: userId, today: today) {
+        return cached
+      }
+      throw error
+    }
+  }
+
+  /// The device copy already contains the pending items, so nothing is re-applied.
+  private func cachedState(userId: String, today: String) async throws -> UserStateSnapshot {
+    guard let local = await snapshots.profile(userId: userId) else {
+      throw FirebaseUserError.userNotFound(userId)
+    }
+    let week = await snapshots.week(userId: userId) ?? []
+    let done = await outbox.doneToday(userId: userId, today: today)
+    return UserStateSnapshot(profile: local.profile, week: week, todayDone: done, fromCache: true)
   }
 
   public func resetUserProgress(userId: String) async throws -> UserProfile {
@@ -468,6 +425,12 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
     guard let profile = try await fetchUserProfile(userId: userId) else {
       throw FirebaseUserError.userNotFound(userId)
     }
+
+    // Nothing pending may be sent after a reset, and the device copies go too.
+    await outbox.clear(userId: userId)
+    await snapshots.clear(userId: userId)
+    await snapshots.saveProfile(LocalProfile(profile: profile, serverBased: true), userId: userId)
+    await snapshots.saveWeek([], userId: userId)
 
     logger.info("Reset all progress for userId: \(userId)")
     return profile
@@ -518,6 +481,49 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
   }
 }
 
+// MARK: - Completion and Session Types
+
+/// What one completion did. `xpAwarded` is 0 when the dua was already done
+/// today (the tick is shown, no XP, nothing queued).
+public struct CompletionResult: Equatable, Sendable {
+  public let profile: UserProfile
+  public let duaId: Int
+  /// Local day of the completion.
+  public let date: String
+  public let xpAwarded: Int
+  public let alreadyDoneToday: Bool
+
+  public init(profile: UserProfile, duaId: Int, date: String, xpAwarded: Int, alreadyDoneToday: Bool) {
+    self.profile = profile
+    self.duaId = duaId
+    self.date = date
+    self.xpAwarded = xpAwarded
+    self.alreadyDoneToday = alreadyDoneToday
+  }
+}
+
+/// The once-per-session load: profile, the last 7 days, and the duas done today.
+public struct UserStateSnapshot: Equatable, Sendable {
+  public let profile: UserProfile
+  public let week: [UserActivity]
+  public let todayDone: Set<Int>
+  /// True when the cloud failed (or is paused) and the device copy is shown.
+  public let fromCache: Bool
+
+  public init(profile: UserProfile, week: [UserActivity], todayDone: Set<Int>, fromCache: Bool) {
+    self.profile = profile
+    self.week = week
+    self.todayDone = todayDone
+    self.fromCache = fromCache
+  }
+
+  /// Today's activity, taken from the week.
+  public func todayActivity(now: Date = Date(), calendar: Calendar = .current) -> UserActivity? {
+    let today = StreakRule.dayString(from: now, calendar: calendar)
+    return week.first { StreakRule.dayString(from: $0.date, calendar: calendar) == today }
+  }
+}
+
 // MARK: - Firebase User Errors
 
 public enum FirebaseUserError: Error, LocalizedError {
@@ -543,6 +549,7 @@ public actor MockFirebaseUserService: FirebaseUserServiceProtocol {
   private var profiles: [String: UserProfile] = [:]
   private var activities: [String: [String: UserActivity]] = [:] // userId -> date -> activity
   private var progress: [String: [Int: UserProgress]] = [:] // userId -> duaId -> progress
+  private var doneIds: [String: Set<Int>] = [:]
 
   public init() {
     // Initialize with sample data
@@ -603,28 +610,6 @@ public actor MockFirebaseUserService: FirebaseUserServiceProtocol {
     return try await createUserProfile(userId: userId, displayName: displayName)
   }
 
-  public func addXp(userId: String, amount: Int) async throws -> UserProfile {
-    guard let profile = profiles[userId] else {
-      throw FirebaseUserError.userNotFound(userId)
-    }
-
-    let newXp = profile.totalXp + amount
-    let updated = UserProfile(
-      id: profile.id,
-      userId: profile.userId,
-      displayName: profile.displayName,
-      streak: profile.streak + 1,
-      totalXp: newXp,
-      level: LevelCalculator.calculateLevel(from: newXp),
-      lastActiveDate: Date(),
-      isAdmin: profile.isAdmin,
-      createdAt: profile.createdAt,
-      updatedAt: Date()
-    )
-    profiles[userId] = updated
-    return updated
-  }
-
   public func fetchUserActivity(userId: String, date: Date) async throws -> UserActivity? {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd"
@@ -637,57 +622,6 @@ public actor MockFirebaseUserService: FirebaseUserServiceProtocol {
     return Array(userActivities.values)
   }
 
-  public func getTodayActivity(userId: String) async throws -> UserActivity {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "yyyy-MM-dd"
-    let today = Date()
-    let dateStr = formatter.string(from: today)
-
-    if let activity = activities[userId]?[dateStr] {
-      return activity
-    }
-
-    return UserActivity(
-      id: Int(dateStr.replacingOccurrences(of: "-", with: "")) ?? 0,
-      userId: userId,
-      date: today,
-      duasCompleted: [],
-      xpEarned: 0
-    )
-  }
-
-  public func recordDuaCompletion(userId: String, duaId: Int, xpEarned: Int) async throws {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "yyyy-MM-dd"
-    let today = Date()
-    let dateStr = formatter.string(from: today)
-
-    var userActivities = activities[userId] ?? [:]
-    var activity = userActivities[dateStr] ?? UserActivity(
-      id: Int(dateStr.replacingOccurrences(of: "-", with: "")) ?? 0,
-      userId: userId,
-      date: today,
-      duasCompleted: [],
-      xpEarned: 0
-    )
-
-    var completed = activity.duasCompleted
-    if !completed.contains(duaId) {
-      completed.append(duaId)
-    }
-
-    activity = UserActivity(
-      id: activity.id,
-      userId: activity.userId,
-      date: activity.date,
-      duasCompleted: completed,
-      xpEarned: activity.xpEarned + xpEarned
-    )
-
-    userActivities[dateStr] = activity
-    activities[userId] = userActivities
-  }
-
   public func fetchUserProgress(userId: String) async throws -> [UserProgress] {
     guard let userProgress = progress[userId] else { return [] }
     return Array(userProgress.values)
@@ -697,26 +631,26 @@ public actor MockFirebaseUserService: FirebaseUserServiceProtocol {
     progress[userId]?[duaId]
   }
 
-  public func updateDuaProgress(userId: String, duaId: Int) async throws {
-    var userProgress = progress[userId] ?? [:]
-    let existing = userProgress[duaId]
-
-    let updated = UserProgress(
-      id: (existing?.id ?? duaId * 1000),
-      userId: userId,
-      duaId: duaId,
-      completedCount: (existing?.completedCount ?? 0) + 1,
-      lastCompleted: Date()
-    )
-
-    userProgress[duaId] = updated
-    progress[userId] = userProgress
+  public func recordPracticeCompletion(userId: String, duaId: Int, xp: Int) async throws -> CompletionResult {
+    let today = StreakRule.dayString(from: Date())
+    let base = profiles[userId] ?? UserProfile(id: userId, userId: userId)
+    if doneIds[userId, default: []].contains(duaId) {
+      return CompletionResult(profile: base, duaId: duaId, date: today, xpAwarded: 0, alreadyDoneToday: true)
+    }
+    doneIds[userId, default: []].insert(duaId)
+    let item = OutboxItem(date: today, duaId: duaId, xp: xp, at: Int64(Date().timeIntervalSince1970 * 1000))
+    let updated = OutboxMath.apply([item], to: base)
+    profiles[userId] = updated
+    return CompletionResult(profile: updated, duaId: duaId, date: today, xpAwarded: xp, alreadyDoneToday: false)
   }
 
-  public func recordPracticeCompletion(userId: String, duaId: Int, xp: Int) async throws -> UserProfile {
-    try await recordDuaCompletion(userId: userId, duaId: duaId, xpEarned: xp)
-    try await updateDuaProgress(userId: userId, duaId: duaId)
-    return try await addXp(userId: userId, amount: xp)
+  public func doneToday(userId: String) async -> Set<Int> {
+    doneIds[userId] ?? []
+  }
+
+  public func loadUserState(userId: String) async throws -> UserStateSnapshot {
+    let profile = try await getOrCreateUserProfile(userId: userId, displayName: nil)
+    return UserStateSnapshot(profile: profile, week: [], todayDone: doneIds[userId] ?? [], fromCache: false)
   }
 
   public func resetUserProgress(userId: String) async throws -> UserProfile {

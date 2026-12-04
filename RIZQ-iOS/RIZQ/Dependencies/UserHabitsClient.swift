@@ -61,8 +61,9 @@ extension UserHabitsClient: DependencyKey {
       isJourneyActive: { try await storage.isJourneyActive($0) },
       getCustomHabits: { try await storage.getCustomHabits() },
       addCustomHabit: { duaId, timeSlot in
+        // Contract: a random UUID made by the device that added it.
         let habit = CustomHabit(
-          id: "custom-\(duaId)",
+          id: UUID().uuidString,
           duaId: duaId,
           timeSlot: timeSlot,
           addedAt: Date()

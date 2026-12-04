@@ -83,11 +83,15 @@ struct ContentFeature {
     case journeyDuasLoaded([JourneyDua])
     /// Internal: one of the fetches threw.
     case loadFailed(ContentError)
+    /// Internal: a newer `meta/content.version` was found and the cache now
+    /// holds it. Reloads the four lists (and so re-sends the loaded actions).
+    case remoteContentRefreshed
   }
 
   // MARK: - Dependencies
 
   @Dependency(\.cachedContentClient) var content
+  @Dependency(\.contentVersionClient) var versionClient
 
   // MARK: - Body
 
@@ -95,6 +99,8 @@ struct ContentFeature {
     Reduce { state, action in
       switch action {
       case .task, .refresh:
+        var force = false
+        if case .refresh = action { force = true }
         state.isLoading = true
         state.isLoaded = false
         state.error = nil
@@ -102,45 +108,14 @@ struct ContentFeature {
         state.journeysSettled = false
         state.categoriesSettled = false
         state.journeyDuasSettled = false
-        logger.debug("Starting content fetch (task/refresh)")
+        logger.debug("Starting local content load (task/refresh)")
         return .merge(
-          .run { send in
-            do {
-              let duas = try await content.fetchAllDuas()
-              await send(.duasLoaded(duas))
-            } catch {
-              logger.error("fetchAllDuas failed: \(error.localizedDescription, privacy: .public)")
-              await send(.loadFailed(.duasFailed))
-            }
-          },
-          .run { send in
-            do {
-              let journeys = try await content.fetchAllJourneys()
-              await send(.journeysLoaded(journeys))
-            } catch {
-              logger.error("fetchAllJourneys failed: \(error.localizedDescription, privacy: .public)")
-              await send(.loadFailed(.journeysFailed))
-            }
-          },
-          .run { send in
-            do {
-              let categories = try await content.fetchAllCategories()
-              await send(.categoriesLoaded(categories))
-            } catch {
-              logger.error("fetchAllCategories failed: \(error.localizedDescription, privacy: .public)")
-              await send(.loadFailed(.categoriesFailed))
-            }
-          },
-          .run { send in
-            do {
-              let mappings = try await content.fetchAllJourneyDuas()
-              await send(.journeyDuasLoaded(mappings))
-            } catch {
-              logger.error("fetchAllJourneyDuas failed: \(error.localizedDescription, privacy: .public)")
-              await send(.loadFailed(.journeyDuasFailed))
-            }
-          }
+          loadLocalContent(),
+          checkRemoteVersion(force: force)
         )
+
+      case .remoteContentRefreshed:
+        return loadLocalContent()
 
       case let .duasLoaded(duas):
         state.duas = duas
@@ -176,6 +151,70 @@ struct ContentFeature {
         }
         Self.flipIfAllSettled(&state)
         return .none
+      }
+    }
+  }
+
+  /// The four local reads (bundle or newer cache). No network.
+  private func loadLocalContent() -> Effect<Action> {
+    .merge(
+      .run { send in
+        do {
+          let duas = try await content.fetchAllDuas()
+          await send(.duasLoaded(duas))
+        } catch {
+          logger.error("fetchAllDuas failed: \(error.localizedDescription, privacy: .public)")
+          await send(.loadFailed(.duasFailed))
+        }
+      },
+      .run { send in
+        do {
+          let journeys = try await content.fetchAllJourneys()
+          await send(.journeysLoaded(journeys))
+        } catch {
+          logger.error("fetchAllJourneys failed: \(error.localizedDescription, privacy: .public)")
+          await send(.loadFailed(.journeysFailed))
+        }
+      },
+      .run { send in
+        do {
+          let categories = try await content.fetchAllCategories()
+          await send(.categoriesLoaded(categories))
+        } catch {
+          logger.error("fetchAllCategories failed: \(error.localizedDescription, privacy: .public)")
+          await send(.loadFailed(.categoriesFailed))
+        }
+      },
+      .run { send in
+        do {
+          let mappings = try await content.fetchAllJourneyDuas()
+          await send(.journeyDuasLoaded(mappings))
+        } catch {
+          logger.error("fetchAllJourneyDuas failed: \(error.localizedDescription, privacy: .public)")
+          await send(.loadFailed(.journeyDuasFailed))
+        }
+      }
+    )
+  }
+
+  /// The fifth effect: one `meta/content` read at most every six hours (or on
+  /// `.refresh`). Only a higher remote version triggers the full fetch.
+  /// Errors are logged and ignored; the local content stays on screen.
+  private func checkRemoteVersion(force: Bool) -> Effect<Action> {
+    .run { [content, versionClient] send in
+      guard versionClient.shouldCheck(force) else { return }
+      do {
+        let remote = try await versionClient.fetchRemoteVersion()
+        versionClient.markChecked()
+        let local = versionClient.localVersion()
+        guard remote > local else {
+          logger.debug("Content is current (local \(local, privacy: .public), remote \(remote, privacy: .public))")
+          return
+        }
+        try await content.refreshFromNetwork(remote)
+        await send(.remoteContentRefreshed)
+      } catch {
+        logger.error("Content version check failed: \(error.localizedDescription, privacy: .public)")
       }
     }
   }

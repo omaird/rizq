@@ -5,7 +5,7 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>$(DEVELOPMENT_LANGUAGE)</string>
   <key>CFBundleDisplayName</key>
-  <string>Razzaq</string>
+  <string>RIZQ</string>
   <key>CFBundleExecutable</key>
   <string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key>
@@ -76,5 +76,7 @@
     <string>JetBrainsMono-Regular.ttf</string>
     <string>JetBrainsMono-Medium.ttf</string>
   </array>
+  <key>RIZQAppCheckEnabled</key>
+  <true/>
 </dict>
 </plist>

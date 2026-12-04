@@ -1,7 +1,12 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDuas } from "./useDuas";
 import { useJourneysWithDuas } from "./useJourneys";
+import { useUserProgress } from "./useActivity";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "@/hooks/use-toast";
 import { getLocalToday } from "@/lib/streak";
+import { emptyRoutine, loadRoutine, saveRoutine, type Routine } from "@/lib/routines";
 import type {
   UserHabitsStorage,
   UserHabit,
@@ -11,52 +16,68 @@ import type {
   HabitProgress,
 } from "@/types/habit";
 
-const HABITS_KEY = "rizq_user_habits";
+export const routineQueryKey = (uid: string | null) => ["user_routines", uid] as const;
 
-const getToday = () => getLocalToday();
-
-const defaultStorage: UserHabitsStorage = {
-  activeJourneyIds: [],
-  customHabits: [],
-  habitCompletions: [],
-  lastUpdated: new Date().toISOString(),
-};
-
-// Migration helper: convert old single activeJourneyId to new activeJourneyIds array
-function migrateStorage(stored: unknown): UserHabitsStorage {
-  const data = stored as Record<string, unknown>;
-
-  // If already has activeJourneyIds array, return as-is
-  if (Array.isArray(data.activeJourneyIds)) {
-    return data as unknown as UserHabitsStorage;
-  }
-
-  // Migrate from old activeJourneyId (string | null) to activeJourneyIds (string[])
-  const oldId = data.activeJourneyId as string | null | undefined;
-  const activeJourneyIds = oldId ? [oldId] : [];
-
-  return {
-    activeJourneyIds,
-    customHabits: (data.customHabits as UserHabit[]) || [],
-    habitCompletions:
-      (data.habitCompletions as UserHabitsStorage["habitCompletions"]) || [],
-    lastUpdated: (data.lastUpdated as string) || new Date().toISOString(),
-  };
-}
-
+/**
+ * The user's routine (followed journeys + custom habits) and today's habits.
+ *
+ * The routine lives in Firestore at `user_routines/{uid}` (see
+ * src/lib/routines.ts) and is shared by every component through one React
+ * Query cache entry, so a change in one place shows everywhere.
+ *
+ * "Done today" comes from the shared activity (server week + outbox), the same
+ * source the practice screens use. There is no second completion record.
+ */
 export function useUserHabits() {
-  const [storage, setStorage] = useState<UserHabitsStorage>(() => {
-    const stored = localStorage.getItem(HABITS_KEY);
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        return migrateStorage(parsed);
-      } catch {
-        return defaultStorage;
-      }
-    }
-    return defaultStorage;
+  const { user } = useAuth();
+  const uid = user?.id ?? null;
+  const queryClient = useQueryClient();
+
+  const routineQuery = useQuery({
+    queryKey: routineQueryKey(uid),
+    queryFn: () => loadRoutine(uid as string),
+    enabled: !!uid,
+    staleTime: Infinity,
+    retry: false,
   });
+  const routine: Routine = routineQuery.data ?? emptyRoutine();
+
+  const { hasCompletedToday, progress: todayProgress } = useUserProgress();
+
+  // The old shape, kept for the pages that read `storage`.
+  const storage = useMemo<UserHabitsStorage>(
+    () => ({
+      activeJourneyIds: routine.activeJourneyIds,
+      customHabits: routine.customHabits,
+      habitCompletions: [
+        { date: getLocalToday(), completedDuaIds: todayProgress.map((p) => p.duaId) },
+      ],
+      lastUpdated: new Date().toISOString(),
+    }),
+    [routine, todayProgress],
+  );
+
+  const change = useCallback(
+    (fn: (prev: Routine) => Routine) => {
+      if (!uid) return;
+      const key = routineQueryKey(uid);
+      const prev = queryClient.getQueryData<Routine>(key);
+      if (!prev) {
+        // Not loaded yet (or unavailable): a whole-doc write now would wipe
+        // the routine saved on another device.
+        toast({
+          title: "Your routine is still loading",
+          description: "Please try again in a moment.",
+        });
+        return;
+      }
+      const next = fn(prev);
+      if (next === prev) return;
+      queryClient.setQueryData(key, next);
+      void saveRoutine(uid, next);
+    },
+    [uid, queryClient],
+  );
 
   // Fetch all duas for enrichment
   const {
@@ -69,8 +90,8 @@ export function useUserHabits() {
 
   // Fetch all active journeys
   const journeyIds = useMemo(
-    () => storage.activeJourneyIds.map((id) => parseInt(id, 10)),
-    [storage.activeJourneyIds]
+    () => routine.activeJourneyIds.map((id) => parseInt(id, 10)),
+    [routine.activeJourneyIds]
   );
   const {
     data: activeJourneys = [],
@@ -80,145 +101,84 @@ export function useUserHabits() {
     refetch: refetchJourneys,
   } = useJourneysWithDuas(journeyIds);
 
-  // Persist to localStorage
-  useEffect(() => {
-    localStorage.setItem(HABITS_KEY, JSON.stringify(storage));
-  }, [storage]);
-
-  // Get today's completion status
-  const getTodayCompletions = useCallback((): string[] => {
-    const today = getToday();
-    const todayRecord = storage.habitCompletions.find((c) => c.date === today);
-    return todayRecord?.completedDuaIds || [];
-  }, [storage.habitCompletions]);
-
-  // Check if a specific dua is completed today
-  const isHabitCompletedToday = useCallback(
-    (duaId: string): boolean => {
-      return getTodayCompletions().includes(duaId);
-    },
-    [getTodayCompletions]
+  // Today's completed dua IDs (shared activity).
+  const getTodayCompletions = useCallback(
+    (): string[] => todayProgress.map((p) => p.duaId),
+    [todayProgress]
   );
 
-  // Mark a habit as completed for today
-  const markHabitCompleted = useCallback((duaId: string) => {
-    const today = getToday();
-    setStorage((prev) => {
-      const existingIndex = prev.habitCompletions.findIndex(
-        (c) => c.date === today
-      );
+  const isHabitCompletedToday = useCallback(
+    (duaId: string): boolean => hasCompletedToday(duaId),
+    [hasCompletedToday]
+  );
 
-      if (existingIndex >= 0) {
-        // Update existing day's completions
-        const updated = [...prev.habitCompletions];
-        if (!updated[existingIndex].completedDuaIds.includes(duaId)) {
-          updated[existingIndex] = {
-            ...updated[existingIndex],
-            completedDuaIds: [...updated[existingIndex].completedDuaIds, duaId],
-          };
-        }
-        return {
-          ...prev,
-          habitCompletions: updated,
-          lastUpdated: new Date().toISOString(),
-        };
-      }
+  // Kept so call sites do not change: a completion is recorded once, by
+  // useDailyActivity().markDuaCompleted (the outbox).
+  const markHabitCompleted = useCallback((_duaId: string) => {}, []);
 
-      // Create new day's record
-      return {
+  const addJourney = useCallback(
+    (journeyId: string) =>
+      change((prev) =>
+        prev.activeJourneyIds.includes(journeyId)
+          ? prev
+          : { ...prev, activeJourneyIds: [...prev.activeJourneyIds, journeyId] }
+      ),
+    [change]
+  );
+
+  const removeJourney = useCallback(
+    (journeyId: string) =>
+      change((prev) =>
+        prev.activeJourneyIds.includes(journeyId)
+          ? { ...prev, activeJourneyIds: prev.activeJourneyIds.filter((id) => id !== journeyId) }
+          : prev
+      ),
+    [change]
+  );
+
+  const toggleJourney = useCallback(
+    (journeyId: string) =>
+      change((prev) => ({
         ...prev,
-        habitCompletions: [
-          ...prev.habitCompletions,
-          { date: today, completedDuaIds: [duaId] },
-        ],
-        lastUpdated: new Date().toISOString(),
-      };
-    });
-  }, []);
-
-  // Add a journey to active journeys
-  const addJourney = useCallback((journeyId: string) => {
-    setStorage((prev) => {
-      if (prev.activeJourneyIds.includes(journeyId)) {
-        return prev; // Already active
-      }
-      return {
-        ...prev,
-        activeJourneyIds: [...prev.activeJourneyIds, journeyId],
-        lastUpdated: new Date().toISOString(),
-      };
-    });
-  }, []);
-
-  // Remove a journey from active journeys
-  const removeJourney = useCallback((journeyId: string) => {
-    setStorage((prev) => ({
-      ...prev,
-      activeJourneyIds: prev.activeJourneyIds.filter((id) => id !== journeyId),
-      lastUpdated: new Date().toISOString(),
-    }));
-  }, []);
-
-  // Toggle a journey (add if not active, remove if active)
-  const toggleJourney = useCallback((journeyId: string) => {
-    setStorage((prev) => {
-      const isActive = prev.activeJourneyIds.includes(journeyId);
-      return {
-        ...prev,
-        activeJourneyIds: isActive
+        activeJourneyIds: prev.activeJourneyIds.includes(journeyId)
           ? prev.activeJourneyIds.filter((id) => id !== journeyId)
           : [...prev.activeJourneyIds, journeyId],
-        lastUpdated: new Date().toISOString(),
-      };
-    });
-  }, []);
+      })),
+    [change]
+  );
 
-  // Check if a journey is active
   const isJourneyActive = useCallback(
-    (journeyId: string): boolean => {
-      return storage.activeJourneyIds.includes(journeyId);
-    },
-    [storage.activeJourneyIds]
+    (journeyId: string): boolean => routine.activeJourneyIds.includes(journeyId),
+    [routine.activeJourneyIds]
   );
 
-  // Add custom habit
   const addCustomHabit = useCallback(
-    (duaId: string, timeSlot: TimeSlot) => {
-      // Check if already exists
-      const exists = storage.customHabits.some((h) => h.duaId === duaId);
-      if (exists) return;
-
-      const newHabit: UserHabit = {
-        id: crypto.randomUUID(),
-        duaId,
-        timeSlot,
-        sortOrder: storage.customHabits.length,
-        addedAt: new Date().toISOString(),
-        source: "custom",
-      };
-
-      setStorage((prev) => ({
-        ...prev,
-        customHabits: [...prev.customHabits, newHabit],
-        lastUpdated: new Date().toISOString(),
-      }));
-    },
-    [storage.customHabits]
+    (duaId: string, timeSlot: TimeSlot) =>
+      change((prev) => {
+        if (prev.customHabits.some((h) => h.duaId === duaId)) return prev;
+        const newHabit: UserHabit = {
+          id: crypto.randomUUID(),
+          duaId,
+          timeSlot,
+          sortOrder: prev.customHabits.length,
+          addedAt: new Date().toISOString(),
+          source: "custom",
+        };
+        return { ...prev, customHabits: [...prev.customHabits, newHabit] };
+      }),
+    [change]
   );
 
-  // Remove custom habit
-  const removeCustomHabit = useCallback((habitId: string) => {
-    setStorage((prev) => ({
-      ...prev,
-      customHabits: prev.customHabits.filter((h) => h.id !== habitId),
-      lastUpdated: new Date().toISOString(),
-    }));
-  }, []);
+  const removeCustomHabit = useCallback(
+    (habitId: string) =>
+      change((prev) => ({
+        ...prev,
+        customHabits: prev.customHabits.filter((h) => h.id !== habitId),
+      })),
+    [change]
+  );
 
-  // Clear all habits (for testing/reset)
-  const clearAllHabits = useCallback(() => {
-    setStorage(defaultStorage);
-  }, []);
+  const clearAllHabits = useCallback(() => change(() => emptyRoutine()), [change]);
 
   // Compute today's habits: merge duas from all active journeys + custom habits
   const todaysHabits = useMemo((): HabitWithDua[] => {
@@ -257,7 +217,7 @@ export function useUserHabits() {
     }
 
     // Add custom habits (avoiding duplicates from journeys)
-    for (const habit of storage.customHabits) {
+    for (const habit of routine.customHabits) {
       if (addedDuaIds.has(habit.duaId)) continue;
 
       const dua = duaMap.get(habit.duaId);
@@ -272,7 +232,7 @@ export function useUserHabits() {
     }
 
     return habits;
-  }, [activeJourneys, storage.customHabits, allDuas, getTodayCompletions]);
+  }, [activeJourneys, routine.customHabits, allDuas, getTodayCompletions]);
 
   // Group habits by time slot
   const groupedHabits = useMemo((): GroupedHabits => {
@@ -309,8 +269,8 @@ export function useUserHabits() {
 
   // Check if user has any habits configured
   const hasHabits = useMemo(() => {
-    return storage.activeJourneyIds.length > 0 || storage.customHabits.length > 0;
-  }, [storage.activeJourneyIds.length, storage.customHabits.length]);
+    return routine.activeJourneyIds.length > 0 || routine.customHabits.length > 0;
+  }, [routine.activeJourneyIds.length, routine.customHabits.length]);
 
   // Get next uncompleted habit (for "Continue Practice" button)
   const nextUncompletedHabit = useMemo((): HabitWithDua | null => {
@@ -328,7 +288,7 @@ export function useUserHabits() {
   }, [todaysHabits]);
 
   // Loading + error state
-  const isLoading = duasLoading || journeysLoading;
+  const isLoading = duasLoading || journeysLoading || routineQuery.isLoading;
   const isError = duasError || journeysError;
   const error = duasErrorValue ?? journeysErrorValue ?? null;
   const refetch = () => {
@@ -340,7 +300,7 @@ export function useUserHabits() {
     // State
     storage,
     activeJourneys,
-    activeJourneyIds: storage.activeJourneyIds,
+    activeJourneyIds: routine.activeJourneyIds,
     todaysHabits,
     groupedHabits,
     progress,

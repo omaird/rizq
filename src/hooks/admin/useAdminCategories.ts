@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { getDb } from '@/lib/firebase';
 import type { AdminCategory, CategoryFormInput } from '@/types/admin';
+import { afterContentEdit } from '@/lib/contentVersion';
 
 // =============================================================================
 // MAPPERS
@@ -142,6 +143,7 @@ export function useCreateCategory() {
       return mapFsCategoryToAdmin(String(nextId), payload, 0);
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] });
       queryClient.invalidateQueries({ queryKey: ['categories'] });
     },
@@ -170,6 +172,7 @@ export function useUpdateCategory() {
       return mapFsCategoryToAdmin(String(id), { ...payload, id }, duaCount);
     },
     onSuccess: (_, variables) => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'categories', variables.id] });
       queryClient.invalidateQueries({ queryKey: ['categories'] });
@@ -197,6 +200,7 @@ export function useDeleteCategory() {
       await deleteDoc(doc(db, 'categories', String(id)));
     },
     onSuccess: () => {
+      void afterContentEdit(queryClient);
       queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] });
       queryClient.invalidateQueries({ queryKey: ['categories'] });
     },

@@ -121,6 +121,9 @@ if [[ "$IOS_ONLY" == "false" ]]; then
   run_check "tsc --noEmit"   npx tsc --noEmit                            || exit 1
   run_check "eslint"         npx eslint .                                 || exit 1
   run_check "vite build"     npm run --silent build                       || exit 1
+  run_check "content check"  npm run --silent content:check               || exit 1
+  run_check "cost guard"     bash scripts/check-cost-guard.sh             || exit 1
+  run_check "unit tests"     npm run --silent test:unit                   || exit 1
 
   if [[ "$SKIP_RULES" == "true" ]]; then
     skip_check "rules tests"     "--skip-rules flag set"
