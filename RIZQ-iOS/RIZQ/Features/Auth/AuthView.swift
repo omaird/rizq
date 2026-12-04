@@ -1,9 +1,11 @@
+import AuthenticationServices
 import SwiftUI
 import ComposableArchitecture
 import RIZQKit
 
 struct AuthView: View {
   @Bindable var store: StoreOf<AuthFeature>
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     ScrollView {
@@ -70,9 +72,30 @@ struct AuthView: View {
   // MARK: - Social Sign In Section
   private var socialSignInSection: some View {
     VStack(spacing: 12) {
+      // Apple Button (App Store Review Guideline 4.8: offered beside Google)
+      appleSignInButton
+
       // Google Button
       googleSignInButton
     }
+    .disabled(store.isLoading)
+  }
+
+  /// Apple's own button, so the label, logo and colours follow Apple's rules.
+  /// The tap goes to the reducer; `FirebaseAuthService` runs the Apple flow.
+  private var appleSignInButton: some View {
+    AppleSignInButton(
+      type: store.isSignUp ? .signUp : .continue,
+      style: colorScheme == .dark ? .white : .black,
+      cornerRadius: RIZQRadius.btn
+    ) {
+      store.send(.signInWithApple)
+    }
+    .frame(maxWidth: .infinity)
+    .frame(height: 50)
+    // Rebuild when the style inputs change: UIKit fixes them at creation.
+    .id("apple-\(store.isSignUp)-\(colorScheme == .dark)")
+    .accessibilityIdentifier("signInWithAppleButton")
   }
 
   private var googleSignInButton: some View {
@@ -206,6 +229,46 @@ struct AuthView: View {
           .foregroundStyle(Color.rizqPrimary)
       }
       .font(.rizqSans(.subheadline))
+    }
+  }
+}
+
+// MARK: - Apple Sign In Button
+
+/// SwiftUI wrapper for `ASAuthorizationAppleIDButton`.
+/// SwiftUI's `SignInWithAppleButton` runs the request itself; this wrapper
+/// only reports the tap, so the existing reducer and service keep the flow.
+private struct AppleSignInButton: UIViewRepresentable {
+  let type: ASAuthorizationAppleIDButton.ButtonType
+  let style: ASAuthorizationAppleIDButton.Style
+  let cornerRadius: CGFloat
+  let action: () -> Void
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator(action: action)
+  }
+
+  func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
+    let button = ASAuthorizationAppleIDButton(authorizationButtonType: type, authorizationButtonStyle: style)
+    button.cornerRadius = cornerRadius
+    button.addTarget(context.coordinator, action: #selector(Coordinator.didTap), for: .touchUpInside)
+    return button
+  }
+
+  func updateUIView(_ uiView: ASAuthorizationAppleIDButton, context: Context) {
+    context.coordinator.action = action
+    uiView.cornerRadius = cornerRadius
+  }
+
+  final class Coordinator: NSObject {
+    var action: () -> Void
+
+    init(action: @escaping () -> Void) {
+      self.action = action
+    }
+
+    @objc func didTap() {
+      action()
     }
   }
 }

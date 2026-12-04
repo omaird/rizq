@@ -69,6 +69,12 @@ targets:
   RIZQ:
     type: application
     platform: iOS
+    # Capabilities live in RIZQ/RIZQ.entitlements (edited by hand; do not add
+    # an `entitlements:` block here or XcodeGen will overwrite that file).
+    attributes:
+      SystemCapabilities:
+        com.apple.SignInWithApple:
+          enabled: 1
     sources:
       - path: RIZQ
         excludes:
