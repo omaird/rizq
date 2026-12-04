@@ -218,6 +218,12 @@ public actor RoutineSync {
   /// Called by `HabitStorage` after a journey or custom habit change.
   func routineChanged(_ routine: Routine) async {
     guard let userId else { return }
+    // Until the server copy has really loaded this session, a whole-doc write
+    // could wipe a routine made on another device. Keep the change local only.
+    guard loadedThisSession.contains(userId) else {
+      logger.warning("Routine changed before the server copy loaded; not sent")
+      return
+    }
     saveCache(CacheEntry(routine: routine.capped, dirty: true), userId: userId)
     guard !isPaused() else { return }
     do {

@@ -115,6 +115,24 @@ final class RoutineSyncTests: XCTestCase {
     XCTAssertEqual(writes.last?.activeJourneyIds, [4])
   }
 
+  /// A failed load never turns into an empty routine that is then written.
+  func testChangeBeforeServerLoadIsNotSent() async throws {
+    struct Offline: Error {}
+    let server = server
+    let sync = RoutineSync(
+      storage: storage,
+      remote: .init(read: { _ in throw Offline() }, write: { await server.write($0, $1) }),
+      defaults: defaults,
+      isPaused: { false }
+    )
+    _ = await sync.start(userId: "a")
+
+    try await storage.addJourney(4)
+
+    let writes = await server.writes
+    XCTAssertTrue(writes.isEmpty)
+  }
+
   func testFirestoreShapeRoundTrips() {
     let added = Date(timeIntervalSince1970: 1_764_756_000)
     let routine = Routine(

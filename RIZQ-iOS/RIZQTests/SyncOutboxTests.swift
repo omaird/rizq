@@ -59,7 +59,7 @@ final class SyncOutboxTests: XCTestCase {
 
   private func makeOutbox(
     recorder: CommitRecorder,
-    profile: UserProfile? = nil,
+    profile: UserProfile? = UserProfile(id: "user-1", userId: "user-1", streak: 1, totalXp: 10, level: 1),
     paused: Bool = false,
     pauses: LockIsolated<Int> = LockIsolated(0),
     quotaErrors: Bool = false,
@@ -233,14 +233,20 @@ final class SyncOutboxTests: XCTestCase {
     XCTAssertFalse(statusAfter.blocked)
   }
 
-  func testUnknownProfileIsPassedAsNil() async {
+  /// A provisional profile (no server read yet) never reaches the server:
+  /// the items stay queued.
+  func testProvisionalProfileKeepsItemsQueued() async {
     let recorder = CommitRecorder()
     let outbox = makeOutbox(recorder: recorder, profile: nil)
     await outbox.enqueue(item(1), userId: userId)
-    _ = await outbox.flush(userId: userId)
-    let profiles = await recorder.profiles
-    XCTAssertEqual(profiles.count, 1)
-    XCTAssertNil(profiles.first ?? nil)
+
+    let result = await outbox.flush(userId: userId)
+
+    XCTAssertEqual(result, .waitingForProfile)
+    let batches = await recorder.batches
+    XCTAssertTrue(batches.isEmpty)
+    let remaining = await outbox.unsentItems(userId: userId)
+    XCTAssertEqual(remaining.count, 1)
   }
 
   // MARK: - XP once per day

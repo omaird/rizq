@@ -177,6 +177,10 @@ public actor FirebaseUserService: FirebaseUserServiceProtocol {
   }
 
   public func getOrCreateUserProfile(userId: String, displayName: String?) async throws -> UserProfile {
+    // Honour the quota pause: show the device copy instead of reading.
+    if QuotaGuard.isPaused(), let local = await snapshots.profile(userId: userId) {
+      return local.profile
+    }
     if let existing = try await fetchUserProfile(userId: userId) {
       return existing
     }

@@ -30,6 +30,8 @@ struct AppFeature {
     /// "Saved on this device. Syncing when the connection is back." Shown when
     /// the cloud is paused or blocked, or a completion has waited over a minute.
     var showSyncNotice: Bool = false
+    /// Last time a flush asked Home to re-read a provisional profile.
+    var profileReloadRequestedAt: Date?
   }
 
   enum Tab: String, CaseIterable, Identifiable {
@@ -190,6 +192,7 @@ struct AppFeature {
         state.auth = AuthFeature.State()  // Reset auth state
         state.currentUserId = nil
         state.showSyncNotice = false
+        state.profileReloadRequestedAt = nil
         // Drop the old user's data but keep the (local) content.
         var home = HomeFeature.State()
         home.availableDuas = state.home.availableDuas
@@ -258,6 +261,16 @@ struct AppFeature {
 
       case let .flushFinished(result):
         appLogger.debug("Flush finished: \(String(describing: result), privacy: .public)")
+        if result == .waitingForProfile {
+          // The profile was made on the device (first read refused). Ask Home
+          // to read it again, at most every 5 minutes; Home's load honours the
+          // pause and its result triggers the next flush.
+          let due = state.profileReloadRequestedAt.map { now.timeIntervalSince($0) >= 300 } ?? true
+          if due {
+            state.profileReloadRequestedAt = now
+            return .merge(.send(.home(.refreshData)), .send(.checkSyncStatus))
+          }
+        }
         return .send(.checkSyncStatus)
 
       case .checkSyncStatus:

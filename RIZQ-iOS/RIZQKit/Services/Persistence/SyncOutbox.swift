@@ -70,6 +70,10 @@ public enum FlushResult: Equatable, Sendable {
   case sent(Int)
   /// The send failed; the items stay and are sent later.
   case failed(quota: Bool, permissionDenied: Bool)
+  /// The device profile is provisional (no server read yet). Items stay
+  /// queued until the profile is read, so level/streak/lastActiveDate are
+  /// never written from a made-up profile.
+  case waitingForProfile
 }
 
 public struct SyncStatus: Equatable, Sendable {
@@ -284,8 +288,8 @@ public struct CompletedTodayStore: @unchecked Sendable {
 ///   `settleEarlierBatches`, after a successful week read (no extra reads).
 public actor SyncOutbox {
   /// Writes one coalesced batch. `profile` is the device's profile after the
-  /// pending items were applied; nil means "unknown", and then `level` and
-  /// `streak` are left out of the write.
+  /// pending items were applied (built on a server read). `flush` does not
+  /// send while it is nil.
   public typealias Committer = @Sendable (_ userId: String, _ batch: CoalescedBatch, _ profile: UserProfile?) async throws -> Void
 
   private let defaults: UserDefaults
@@ -405,6 +409,7 @@ public actor SyncOutbox {
 
     let pending = unsentItems(userId: userId)
     guard !pending.isEmpty else { return .nothing }
+    guard await profileProvider(userId) != nil else { return .waitingForProfile }
 
     var sent = 0
     for group in OutboxMath.split(pending) {
@@ -555,12 +560,13 @@ extension SyncOutbox {
       "totalXp": FieldValue.increment(Int64(batch.totalXp)),
       "updatedAt": FieldValue.serverTimestamp()
     ]
-    if let newest = batch.newestDate {
-      profileFields["lastActiveDate"] = newest
-    }
+    // level/streak/lastActiveDate only from a profile built on a server read.
     if let profile {
       profileFields["level"] = profile.level
       profileFields["streak"] = profile.streak
+      if let newest = batch.newestDate {
+        profileFields["lastActiveDate"] = newest
+      }
     }
     writeBatch.setData(profileFields, forDocument: db.collection("user_profiles").document(userId), merge: true)
 
