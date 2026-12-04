@@ -3,7 +3,7 @@
 /**
  * Seed Firestore with RIZQ dua data
  *
- * Run with: node scripts/seed-firestore.js
+ * Run with: node scripts/seed-firestore.cjs
  *
  * Prerequisites:
  * 1. npm install firebase-admin
@@ -13,27 +13,33 @@
  *    OR place the key at ./service-account-key.json
  */
 
-const admin = require('firebase-admin');
 const path = require('path');
 const fs = require('fs');
 
-// Initialize Firebase Admin
-const serviceAccountPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ||
-  path.join(__dirname, 'service-account-key.json');
+// Firebase Admin starts only when the script runs as a command (see main()).
+// This lets tests and checks load the data with require() and write nothing.
+let db;
+let admin;
 
-if (fs.existsSync(serviceAccountPath)) {
-  const serviceAccount = require(serviceAccountPath);
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount)
-  });
-} else {
-  // Use application default credentials (works in Cloud Shell, Cloud Functions, etc.)
-  admin.initializeApp({
-    projectId: 'rizq-app-c6468'
-  });
+function initFirestore() {
+  admin = require('firebase-admin');
+  const serviceAccountPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+    path.join(__dirname, 'service-account-key.json');
+
+  if (fs.existsSync(serviceAccountPath)) {
+    const serviceAccount = require(serviceAccountPath);
+    admin.initializeApp({
+      credential: admin.credential.cert(serviceAccount)
+    });
+  } else {
+    // Use application default credentials (works in Cloud Shell, Cloud Functions, etc.)
+    admin.initializeApp({
+      projectId: 'rizq-app-c6468'
+    });
+  }
+
+  db = admin.firestore();
 }
-
-const db = admin.firestore();
 
 // ============================================
 // SEED DATA
@@ -47,6 +53,13 @@ const categories = [
   { id: 5, name: "Foundation", slug: "foundation", description: "Core adhkar for building your practice", emoji: "🌱" },
 ];
 
+// Content rules:
+// - sourceReference: a list of { book, number }, copied only from `source`.
+//   null means `source` gives no exact number yet. Do NOT guess a number.
+// - reviewStatus: "unreviewed" until a named, qualified reviewer signs off,
+//   then "reviewed".
+// - A journey's dailyXp must equal the sum of xpValue of its duas
+//   (tests/content/seed-data.test.ts checks this).
 const duas = [
   {
     id: 1,
@@ -58,6 +71,8 @@ const duas = [
     transliteration: "Asbahna wa asbahal-mulku lillah, wal-hamdu lillah, la ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamdu wa huwa 'ala kulli shay'in qadir.",
     translationEn: "We have entered the morning and so has the dominion of Allah. All praise is due to Allah. There is no god but Allah alone, with no partner. His is the dominion and His is the praise, and He is over all things capable.",
     source: "Abu Dawud 5071",
+    sourceReference: [{ book: "Abu Dawud", number: "5071" }],
+    reviewStatus: "unreviewed",
     repetitions: 1,
     bestTime: "After Fajr",
     difficulty: "beginner",
@@ -76,6 +91,8 @@ const duas = [
     transliteration: "A'udhu bikalimatillahit-tammati min sharri ma khalaq",
     translationEn: "I seek refuge in the perfect words of Allah from the evil of what He has created",
     source: "Sahih Muslim",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 3,
     bestTime: "After Fajr",
     difficulty: "beginner",
@@ -94,6 +111,8 @@ const duas = [
     transliteration: "Allahumma akfini bihalalika 'an haramika wa aghnini bifadlika 'amman siwak",
     translationEn: "O Allah, suffice me with what is lawful against what is unlawful, and make me independent of all besides You",
     source: "Tirmidhi",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 3,
     bestTime: "Anytime",
     difficulty: "intermediate",
@@ -112,6 +131,8 @@ const duas = [
     transliteration: "Alhamdu lillahil-ladhi ahyana ba'da ma amatana wa ilayhin-nushur",
     translationEn: "All praise is for Allah who gave us life after having taken it from us, and unto Him is the resurrection",
     source: "Bukhari",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 1,
     bestTime: "Upon waking",
     difficulty: "beginner",
@@ -130,6 +151,8 @@ const duas = [
     transliteration: "Amsayna wa amsal-mulku lillah, wal-hamdu lillah, la ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamdu wa huwa 'ala kulli shay'in qadir.",
     translationEn: "We have entered the evening and so has the dominion of Allah. All praise is due to Allah. There is no god but Allah alone, with no partner. His is the dominion and His is the praise, and He is over all things capable.",
     source: "Abu Dawud 5071",
+    sourceReference: [{ book: "Abu Dawud", number: "5071" }],
+    reviewStatus: "unreviewed",
     repetitions: 1,
     bestTime: "After Maghrib",
     difficulty: "beginner",
@@ -148,6 +171,8 @@ const duas = [
     transliteration: "Allahu la ilaha illa huwal-Hayyul-Qayyum. La ta'khudhuhu sinatun wa la nawm. Lahu ma fis-samawati wa ma fil-ard. Man dhal-ladhi yashfa'u 'indahu illa bi-idhnih. Ya'lamu ma bayna aydihim wa ma khalfahum. Wa la yuhituna bi-shay'im-min 'ilmihi illa bima sha'. Wasi'a kursiyyuhus-samawati wal-ard. Wa la ya'uduhu hifdhuhuma. Wa huwal-'Aliyyul-'Adhim.",
     translationEn: "Allah - there is no deity except Him, the Ever-Living, the Sustainer of existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi (Throne) extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.",
     source: "Quran 2:255",
+    sourceReference: [{ book: "Quran", number: "2:255" }],
+    reviewStatus: "unreviewed",
     repetitions: 1,
     bestTime: "Before sleep, after each prayer",
     difficulty: "intermediate",
@@ -166,6 +191,8 @@ const duas = [
     transliteration: "Astaghfirullah alladhi la ilaha illa huwal hayyul qayyumu wa atubu ilayh",
     translationEn: "I seek forgiveness from Allah, the One whom there is no god except Him, the Ever-Living, the Sustainer, and I repent to Him",
     source: "Abu Dawud, Tirmidhi",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 3,
     bestTime: "Anytime",
     difficulty: "beginner",
@@ -184,6 +211,8 @@ const duas = [
     transliteration: "Allahumma anta Rabbi la ilaha illa anta, khalaqtani wa ana 'abduka, wa ana 'ala 'ahdika wa wa'dika mastata't. A'udhu bika min sharri ma sana't. Abu'u laka bi ni'matika 'alayya, wa abu'u bi dhanbi, faghfir li, fa innahu la yaghfirudh-dhunuba illa anta.",
     translationEn: "O Allah, You are my Lord, there is no god but You. You created me and I am Your servant, and I am upon Your covenant and promise as much as I am able. I seek refuge in You from the evil of what I have done. I acknowledge Your favor upon me and I acknowledge my sin, so forgive me, for none forgives sins except You.",
     source: "Bukhari 6306",
+    sourceReference: [{ book: "Bukhari", number: "6306" }],
+    reviewStatus: "unreviewed",
     repetitions: 1,
     bestTime: "Morning and evening",
     difficulty: "intermediate",
@@ -202,6 +231,8 @@ const duas = [
     transliteration: "SubhanAllahi wa bihamdihi, SubhanAllahil 'Adheem",
     translationEn: "Glory be to Allah and His is the praise, Glory be to Allah the Magnificent",
     source: "Bukhari, Muslim",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 10,
     bestTime: "Anytime",
     difficulty: "beginner",
@@ -220,6 +251,8 @@ const duas = [
     transliteration: "Allahumma iqdi 'annid-dayna wa aghnini minal-faqr",
     translationEn: "O Allah, settle my debts and free me from poverty",
     source: "Ahmad",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 3,
     bestTime: "After Salah",
     difficulty: "beginner",
@@ -238,6 +271,8 @@ const duas = [
     transliteration: "La ilaha illallah wahdahu la sharika lahu, lahul-mulku wa lahul-hamdu, wa huwa 'ala kulli shay'in qadir",
     translationEn: "There is none worthy of worship except Allah alone, He has no partner. His is the dominion and His is the praise, and He is capable of all things.",
     source: "Bukhari 6403, Muslim 2691",
+    sourceReference: [{ book: "Bukhari", number: "6403" }, { book: "Muslim", number: "2691" }],
+    reviewStatus: "unreviewed",
     repetitions: 100,
     bestTime: "Morning",
     difficulty: "intermediate",
@@ -261,6 +296,8 @@ const duas = [
     transliteration: "Bismillahir-Rahmanir-Raheem",
     translationEn: "In the name of Allah, the Most Gracious, the Most Merciful",
     source: "Quran 1:1",
+    sourceReference: [{ book: "Quran", number: "1:1" }],
+    reviewStatus: "unreviewed",
     repetitions: 3,
     bestTime: "Anytime",
     difficulty: "beginner",
@@ -280,6 +317,8 @@ const duas = [
     transliteration: "Alhamdulillahi Rabbil-'Aalameen",
     translationEn: "All praise is due to Allah, Lord of all the worlds",
     source: "Quran 1:2",
+    sourceReference: [{ book: "Quran", number: "1:2" }],
+    reviewStatus: "unreviewed",
     repetitions: 3,
     bestTime: "Anytime",
     difficulty: "beginner",
@@ -299,10 +338,12 @@ const duas = [
     transliteration: "SubhanAllah",
     translationEn: "Glory be to Allah (He is free from any imperfection)",
     source: "Bukhari, Muslim",
-    repetitions: 10,
+    sourceReference: null,
+    reviewStatus: "unreviewed",
+    repetitions: 100,
     bestTime: "Anytime",
     difficulty: "beginner",
-    estDurationSec: 30,
+    estDurationSec: 120,
     rizqBenefit: "SubhanAllah plants trees in Paradise for you. Each utterance is a seed of eternal reward.",
     propheticContext: "The Prophet (ﷺ) said: Is any one of you unable to earn a thousand good deeds each day? Say SubhanAllah 100 times.",
     xpValue: 15,
@@ -318,6 +359,8 @@ const duas = [
     transliteration: "La ilaha illallah",
     translationEn: "There is no god but Allah",
     source: "Bukhari, Muslim",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 10,
     bestTime: "Anytime",
     difficulty: "beginner",
@@ -337,6 +380,8 @@ const duas = [
     transliteration: "Astaghfirullah",
     translationEn: "I seek forgiveness from Allah",
     source: "Bukhari, Muslim",
+    sourceReference: null,
+    reviewStatus: "unreviewed",
     repetitions: 10,
     bestTime: "Anytime",
     difficulty: "beginner",
@@ -356,7 +401,7 @@ const journeys = [
     description: "A comprehensive daily practice focused on increasing provision and blessings in your life.",
     emoji: "💰",
     estimatedMinutes: 15,
-    dailyXp: 270,
+    dailyXp: 50,
     isPremium: false,
     isFeatured: true,
     sortOrder: 0
@@ -368,7 +413,7 @@ const journeys = [
     description: "Start your day with powerful duas for protection and blessings.",
     emoji: "🌅",
     estimatedMinutes: 22,
-    dailyXp: 300,
+    dailyXp: 120,
     isPremium: false,
     isFeatured: true,
     sortOrder: 1
@@ -380,7 +425,7 @@ const journeys = [
     description: "Daily duas specifically for relief from debt and financial hardship.",
     emoji: "🔓",
     estimatedMinutes: 10,
-    dailyXp: 125,
+    dailyXp: 50,
     isPremium: false,
     isFeatured: true,
     sortOrder: 2
@@ -392,7 +437,7 @@ const journeys = [
     description: "End your day with duas for gratitude and protection through the night.",
     emoji: "🌙",
     estimatedMinutes: 10,
-    dailyXp: 195,
+    dailyXp: 50,
     isPremium: false,
     isFeatured: false,
     sortOrder: 3
@@ -404,7 +449,7 @@ const journeys = [
     description: "Build a habit of thankfulness with these powerful duas of gratitude.",
     emoji: "🤲",
     estimatedMinutes: 10,
-    dailyXp: 155,
+    dailyXp: 30,
     isPremium: false,
     isFeatured: false,
     sortOrder: 4
@@ -518,6 +563,8 @@ async function main() {
   console.log(`Time: ${new Date().toISOString()}`);
 
   try {
+    initFirestore();
+
     // Seed all collections
     await seedCollection('categories', categories);
     await seedCollection('duas', duas);
@@ -538,4 +585,9 @@ async function main() {
   process.exit(0);
 }
 
-main();
+// Run only as a command. require() gives the data and writes nothing.
+if (require.main === module) {
+  main();
+}
+
+module.exports = { categories, duas, journeys, journeyDuas };
