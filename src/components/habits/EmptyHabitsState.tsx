@@ -42,7 +42,7 @@ export function EmptyHabitsState() {
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
-              <Target className="h-5 w-5 text-primary" />
+              <Target className="h-5 w-5 text-primary-ink" />
             </div>
             <div className="flex-1 space-y-3">
               <div>

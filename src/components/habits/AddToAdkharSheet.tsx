@@ -157,15 +157,15 @@ export function AddToAdkharSheet({
                       isSelected
                         ? "border-primary bg-card"
                         : isRecommended
-                        ? "border-blue-400 bg-blue-50 dark:bg-blue-950/30"
+                        ? "border-sand-deep bg-sand-light/25 dark:bg-primary/10"
                         : "border-border bg-card hover:bg-secondary"
                     )}
                   >
                     {/* Recommended Badge */}
                     {isRecommended && (
-                      <div className="absolute -top-2 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-blue-500 px-2 py-0.5 shadow-md">
-                        <Sparkles className="h-3 w-3 text-white" />
-                        <span className="text-[10px] font-bold text-white uppercase tracking-wide">
+                      <div className="absolute -top-2 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 shadow-md">
+                        <Sparkles className="h-3 w-3 text-accent-foreground" />
+                        <span className="text-[10px] font-bold text-accent-foreground uppercase tracking-wide">
                           Recommended
                         </span>
                       </div>
@@ -182,7 +182,7 @@ export function AddToAdkharSheet({
                       <p
                         className={cn(
                           "text-sm font-medium",
-                          isSelected ? "text-primary" : "text-foreground"
+                          isSelected ? "text-primary-ink" : "text-foreground"
                         )}
                       >
                         {slot.label}

@@ -374,7 +374,7 @@ export default function SettingsPage() {
         <motion.header className="mb-6" variants={itemVariants}>
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-islamic bg-primary/10">
-              <Settings className="h-5 w-5 text-primary" />
+              <Settings className="h-5 w-5 text-primary-ink" />
             </div>
             <div>
               <h1 className="font-display text-2xl font-bold text-foreground">
@@ -400,7 +400,7 @@ export default function SettingsPage() {
                     {user?.image && (
                       <AvatarImage src={user.image} alt={user.name || "Profile"} />
                     )}
-                    <AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary font-display">
+                    <AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary-ink font-display">
                       <User className="h-8 w-8" />
                     </AvatarFallback>
                   </Avatar>
@@ -457,7 +457,7 @@ export default function SettingsPage() {
                     className="relative overflow-hidden rounded-islamic bg-secondary/50 p-3 text-center"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <Trophy className="h-4 w-4 text-primary mx-auto mb-1" />
+                    <Trophy className="h-4 w-4 text-primary-ink mx-auto mb-1" />
                     <p className="text-xl font-bold text-foreground font-mono">{profile?.level ?? 1}</p>
                     <p className="text-[10px] text-muted-foreground uppercase">Level</p>
                   </motion.div>
@@ -465,7 +465,7 @@ export default function SettingsPage() {
                     className="relative overflow-hidden rounded-islamic bg-gold-soft/20 p-3 text-center"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <Sparkles className="h-4 w-4 text-primary mx-auto mb-1" />
+                    <Sparkles className="h-4 w-4 text-primary-ink mx-auto mb-1" />
                     <p className="text-xl font-bold text-foreground font-mono">{profile?.totalXp ?? 0}</p>
                     <p className="text-[10px] text-muted-foreground uppercase">Total XP</p>
                   </motion.div>
@@ -489,7 +489,7 @@ export default function SettingsPage() {
             <Card className="mb-4 overflow-hidden shadow-soft border-primary/10">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base font-display">
-                  <Shield className="h-4 w-4 text-primary" />
+                  <Shield className="h-4 w-4 text-primary-ink" />
                   Admin Panel
                 </CardTitle>
                 <CardDescription>Manage duas, journeys, categories, and users</CardDescription>
@@ -555,7 +555,7 @@ export default function SettingsPage() {
                     </div>
                     {isProviderLinked("google") ? (
                       <div className="flex items-center gap-2">
-                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary border-primary/20">
+                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary-ink border-primary/20">
                           <Check className="h-3 w-3" />
                           Linked
                         </Badge>
@@ -607,7 +607,7 @@ export default function SettingsPage() {
                             <p className="text-sm text-muted-foreground">{user?.email}</p>
                           </div>
                         </div>
-                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary border-primary/20">
+                        <Badge variant="secondary" className="gap-1 bg-primary/10 text-primary-ink border-primary/20">
                           <Check className="h-3 w-3" />
                           Primary
                         </Badge>

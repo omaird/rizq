@@ -328,12 +328,12 @@ export function QuickPracticeSheet({
                     animate={{ scale: 1 }}
                     transition={{ type: "spring", stiffness: 300 }}
                   >
-                    <Check className="h-14 w-14 text-primary" />
+                    <Check className="h-14 w-14 text-primary-ink" />
                   </motion.div>
                 ) : (
                   <div className="text-center">
                     <motion.span
-                      className="text-5xl font-bold text-primary font-mono"
+                      className="text-5xl font-bold text-primary-ink font-mono"
                       key={tapCount}
                       initial={{ scale: 1.3, opacity: 0.5 }}
                       animate={{ scale: 1, opacity: 1 }}

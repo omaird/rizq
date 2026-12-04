@@ -52,7 +52,7 @@ export default function JourneysPage() {
           className="flex flex-col items-center gap-4"
         >
           <div className="relative">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <Loader2 className="h-10 w-10 animate-spin text-primary-ink" />
             <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl animate-pulse" />
           </div>
           <p className="text-sm text-muted-foreground">Loading journeys...</p>
@@ -104,7 +104,7 @@ export default function JourneysPage() {
           </motion.div>
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-islamic bg-primary/10">
-              <Compass className="h-5 w-5 text-primary" />
+              <Compass className="h-5 w-5 text-primary-ink" />
             </div>
             <div>
               <h1 className="font-display text-xl font-bold text-foreground">

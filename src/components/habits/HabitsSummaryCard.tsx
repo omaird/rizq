@@ -31,7 +31,7 @@ export function HabitsSummaryCard() {
           </div>
           <Button
             variant="link"
-            className="mt-2 h-auto p-0 text-primary"
+            className="mt-2 h-auto p-0 text-primary-ink"
             onClick={() => navigate("/journeys")}
           >
             Browse Journeys →
@@ -67,7 +67,7 @@ export function HabitsSummaryCard() {
               {allCompleted ? (
                 <Check className="h-5 w-5 text-green-600 dark:text-green-400" />
               ) : (
-                <Sparkles className="h-5 w-5 text-primary" />
+                <Sparkles className="h-5 w-5 text-primary-ink" />
               )}
             </div>
 

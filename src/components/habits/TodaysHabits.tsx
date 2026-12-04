@@ -101,7 +101,7 @@ export function TodaysHabits() {
 
       {/* All completed celebration */}
       {allCompleted && (
-        <div className="flex items-center gap-2 rounded-lg bg-primary/10 p-3 text-primary">
+        <div className="flex items-center gap-2 rounded-lg bg-primary/10 p-3 text-primary-ink">
           <CheckCircle2 className="h-5 w-5" />
           <span className="text-sm font-medium">
             Mashallah! All duas completed for today!

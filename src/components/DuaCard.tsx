@@ -101,8 +101,8 @@ export function DuaCard({
                 </Badge>
 
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Sparkles className="h-3 w-3 text-primary/70" />
-                  <span className="font-mono font-medium text-primary">+{dua.xpValue}</span>
+                  <Sparkles className="h-3 w-3 text-primary-ink" />
+                  <span className="font-mono font-medium text-primary-ink">+{dua.xpValue}</span>
                   <span className="text-muted-foreground/50">•</span>
                   <span>{dua.repetitions}×</span>
                 </div>
@@ -110,7 +110,7 @@ export function DuaCard({
                 {isInAdkhar && (
                   <Badge
                     variant="outline"
-                    className="gap-1 border-primary/30 text-[10px] text-primary px-2 py-0.5"
+                    className="gap-1 border-primary/30 text-[10px] text-primary-ink px-2 py-0.5"
                   >
                     <Sparkles className="h-2.5 w-2.5" />
                     Active
@@ -126,7 +126,7 @@ export function DuaCard({
                 size="icon"
                 className={cn(
                   "h-9 w-9 shrink-0 rounded-full",
-                  "hover:bg-primary/10 hover:text-primary",
+                  "hover:bg-primary/10 hover:text-primary-ink",
                   "border border-transparent hover:border-primary/20",
                   "transition-all duration-200"
                 )}
@@ -139,7 +139,7 @@ export function DuaCard({
                 <ChevronRight
                   className={cn(
                     "h-5 w-5 text-muted-foreground/50",
-                    "transition-transform duration-200 group-hover:translate-x-1 group-hover:text-primary"
+                    "transition-transform duration-200 group-hover:translate-x-1 group-hover:text-primary-ink"
                   )}
                 />
               </div>

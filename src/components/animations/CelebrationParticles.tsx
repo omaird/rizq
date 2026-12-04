@@ -67,7 +67,7 @@ export function CelebrationParticles({
       {particles.map((particle) => (
         <motion.div
           key={particle.id}
-          className="absolute pointer-events-none text-primary"
+          className="absolute pointer-events-none text-primary-ink"
           style={{
             left: `${particle.x}%`,
             top: `${particle.y}%`,
