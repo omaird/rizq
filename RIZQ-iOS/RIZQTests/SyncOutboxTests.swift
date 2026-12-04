@@ -322,10 +322,11 @@ final class SyncOutboxTests: XCTestCase {
 
   // MARK: - Status
 
-  func testNoticeAfterAMinuteOrWhenPaused() {
-    let now = Date(timeIntervalSince1970: 1_000)
-    let fresh = SyncStatus(pendingCount: 1, oldestPendingAt: 990_000, paused: false, blocked: false)
-    let old = SyncStatus(pendingCount: 1, oldestPendingAt: 900_000, paused: false, blocked: false)
+  func testNoticeAfterSixMinutesOrWhenPaused() {
+    let now = Date(timeIntervalSince1970: 10_000)
+    // 5 minutes waiting is normal (a batch goes at most 5 minutes after the first item).
+    let fresh = SyncStatus(pendingCount: 1, oldestPendingAt: 9_700_000, paused: false, blocked: false)
+    let old = SyncStatus(pendingCount: 1, oldestPendingAt: 9_600_000, paused: false, blocked: false)
     let paused = SyncStatus(pendingCount: 0, oldestPendingAt: nil, paused: true, blocked: false)
 
     XCTAssertFalse(fresh.needsNotice(now: now))

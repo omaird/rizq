@@ -39,6 +39,15 @@ export interface FsDuaDoc {
   context?: string | null;
   propheticContext?: string | null;
   xpValue?: number;
+  // Content review fields (content/README.md).
+  sourceReference?: Array<{ book: string; number: string; grade?: string }> | null;
+  reviewStatus?: string;
+  reviewNotes?: string;
+  words?: Array<{ ar: string; tr: string; en: string }>;
+  wordsSources?: string[];
+  wordsReviewStatus?: string;
+  wordsReviewedBy?: string | null;
+  encouragementMessage?: string;
 }
 
 export interface FsCategoryDoc {

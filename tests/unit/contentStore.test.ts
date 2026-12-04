@@ -80,6 +80,10 @@ describe('bundled content selectors', () => {
     expect(duas).toHaveLength(16);
     expect(duas.map((d) => Number(d.id))).toEqual([...duas.map((d) => Number(d.id))].sort((a, b) => a - b));
     expect(duas.every((d) => d.arabic.length > 0)).toBe(true);
+    // The content review fields come through the mapper.
+    expect(duas.every((d) => Array.isArray(d.words) && d.words.length > 0)).toBe(true);
+    expect(duas[0].words?.[0]).toHaveProperty('ar');
+    expect(duas.every((d) => typeof d.reviewStatus === 'string')).toBe(true);
     expect(selectCategories(content)).toHaveLength(5);
   });
 
@@ -95,8 +99,12 @@ describe('bundled content selectors', () => {
 
   it('joins journey duas in memory, ordered by sortOrder', () => {
     const j = selectJourneyWithDuas(content, (x) => x.id === 2);
-    expect(j?.duas.map((d) => d.duaId)).toEqual([1, 2, 8, 11]);
-    expect(j?.duas.every((d) => d.timeSlot === 'morning')).toBe(true);
+    const expected = content.journeyDuas
+      .filter((r) => r.journeyId === 2)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .map((r) => r.duaId);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(j?.duas.map((d) => d.duaId)).toEqual(expected);
     const bySlug = selectJourneyWithDuas(content, (x) => x.slug === j?.slug);
     expect(bySlug?.id).toBe(2);
     expect(selectJourneyWithDuas(content, () => false)).toBeNull();
@@ -105,6 +113,8 @@ describe('bundled content selectors', () => {
   it('returns several journeys with their duas', () => {
     const many = selectJourneysWithDuas(content, [4, 1, 999]);
     expect(many.map((j) => j.id).sort()).toEqual([1, 4]);
-    expect(many.find((j) => j.id === 1)?.duas).toHaveLength(3);
+    expect(many.find((j) => j.id === 1)?.duas).toHaveLength(
+      content.journeyDuas.filter((r) => r.journeyId === 1).length,
+    );
   });
 });

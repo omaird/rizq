@@ -15,6 +15,15 @@ final class BundledContentStoreTests: XCTestCase {
     XCTAssertEqual(content.categories.count, 4)
   }
 
+  func testBundledDuasKeepContentReviewFields() throws {
+    let content = try XCTUnwrap(BundledContentStore(bundle: .main).load())
+    for dua in content.duas {
+      XCTAssertFalse(dua.words?.isEmpty ?? true, "dua \(dua.id) lost its words")
+      XCTAssertNotNil(dua.reviewStatus, "dua \(dua.id) lost its review status")
+    }
+    XCTAssertTrue(content.duas.contains { !($0.sourceReference ?? []).isEmpty })
+  }
+
   func testBundledDuasHaveDifficulty() throws {
     let content = try XCTUnwrap(BundledContentStore(bundle: .main).load())
     for dua in content.duas {

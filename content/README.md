@@ -17,9 +17,20 @@ Firestore for you).
 
 ## Content rules
 
-- `sourceReference`: a list of `{ book, number }`, copied only from `source`.
-  `null` means `source` gives no exact number yet. Do NOT guess a number.
-- `reviewStatus`: `"unreviewed"` until a named, qualified reviewer signs off,
-  then `"reviewed"`.
+See `docs/content-review/REPORT.md` for the review of every dua.
+
+- `sourceReference`: a list of `{ book, number, grade? }`. Each book and number
+  also appears in `source`. `null` means no exact number is known. Do NOT
+  guess a number. `grade` is the grade shown on sunnah.com, with the grader
+  (Bukhari and Muslim: "Sahih", the collections' accepted status).
+- `reviewStatus`: `"unreviewed"`, then `"source-checked"` (checked against
+  sunnah.com / quran.com by the content review, see `reviewNotes`), then
+  `"reviewed"` only after a named, qualified scholar signs off.
+- `transliteration` follows `docs/content-review/TRANSLITERATION.md`.
+- `words`: `[{ ar, tr, en }]` in Arabic word order. `ar` is the word exactly as
+  it appears in `arabicText` (split at spaces, trailing punctuation removed,
+  Quranic pause marks attached to the word before). `wordsSources` names what
+  the glosses were checked against. `wordsReviewStatus` is separate from
+  `reviewStatus`; `wordsReviewedBy` names the scholar once reviewed.
 - A journey's `dailyXp` must equal the sum of `xpValue` of its duas
   (`tests/content/seed-data.test.ts` checks this).

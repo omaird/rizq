@@ -98,6 +98,33 @@ public struct DuaCollection: Codable, Identifiable, Equatable, Sendable {
 
 // MARK: - Dua
 
+/// One Arabic word with its transliteration and English gloss, in Arabic word
+/// order (content/README.md, "words").
+public struct DuaWord: Codable, Equatable, Hashable, Sendable {
+  public let ar: String
+  public let tr: String
+  public let en: String
+
+  public init(ar: String, tr: String, en: String) {
+    self.ar = ar
+    self.tr = tr
+    self.en = en
+  }
+}
+
+/// A hadith or book reference copied from `source` (content/README.md).
+public struct DuaSourceReference: Codable, Equatable, Hashable, Sendable {
+  public let book: String
+  public let number: String
+  public let grade: String?
+
+  public init(book: String, number: String, grade: String? = nil) {
+    self.book = book
+    self.number = number
+    self.grade = grade
+  }
+}
+
 public struct Dua: Codable, Identifiable, Equatable, Sendable {
   public let id: Int
   public let categoryId: Int?
@@ -118,6 +145,13 @@ public struct Dua: Codable, Identifiable, Equatable, Sendable {
   public let audioUrl: String?
   public let createdAt: Date?  // Make optional to handle parsing failures
   public let updatedAt: Date?  // Make optional to handle parsing failures
+  // Content review fields (content/README.md). nil when the source lacks them.
+  public let words: [DuaWord]?
+  public let wordsSources: [String]?
+  public let wordsReviewStatus: String?
+  public let sourceReference: [DuaSourceReference]?
+  public let reviewStatus: String?
+  public let reviewNotes: String?
 
   public init(
     id: Int,
@@ -138,7 +172,13 @@ public struct Dua: Codable, Identifiable, Equatable, Sendable {
     xpValue: Int = 10,
     audioUrl: String? = nil,
     createdAt: Date? = Date(),
-    updatedAt: Date? = Date()
+    updatedAt: Date? = Date(),
+    words: [DuaWord]? = nil,
+    wordsSources: [String]? = nil,
+    wordsReviewStatus: String? = nil,
+    sourceReference: [DuaSourceReference]? = nil,
+    reviewStatus: String? = nil,
+    reviewNotes: String? = nil
   ) {
     self.id = id
     self.categoryId = categoryId
@@ -159,6 +199,12 @@ public struct Dua: Codable, Identifiable, Equatable, Sendable {
     self.audioUrl = audioUrl
     self.createdAt = createdAt
     self.updatedAt = updatedAt
+    self.words = words
+    self.wordsSources = wordsSources
+    self.wordsReviewStatus = wordsReviewStatus
+    self.sourceReference = sourceReference
+    self.reviewStatus = reviewStatus
+    self.reviewNotes = reviewNotes
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -181,6 +227,12 @@ public struct Dua: Codable, Identifiable, Equatable, Sendable {
     case audioUrl = "audio_url"
     case createdAt = "created_at"
     case updatedAt = "updated_at"
+    case words
+    case wordsSources = "words_sources"
+    case wordsReviewStatus = "words_review_status"
+    case sourceReference = "source_reference"
+    case reviewStatus = "review_status"
+    case reviewNotes = "review_notes"
   }
 
   // Custom decoder to handle flexible date formats and optional enums
@@ -203,6 +255,12 @@ public struct Dua: Codable, Identifiable, Equatable, Sendable {
     propheticContext = try container.decodeIfPresent(String.self, forKey: .propheticContext)
     xpValue = try container.decodeIfPresent(Int.self, forKey: .xpValue) ?? 10
     audioUrl = try container.decodeIfPresent(String.self, forKey: .audioUrl)
+    words = try container.decodeIfPresent([DuaWord].self, forKey: .words)
+    wordsSources = try container.decodeIfPresent([String].self, forKey: .wordsSources)
+    wordsReviewStatus = try container.decodeIfPresent(String.self, forKey: .wordsReviewStatus)
+    sourceReference = try container.decodeIfPresent([DuaSourceReference].self, forKey: .sourceReference)
+    reviewStatus = try container.decodeIfPresent(String.self, forKey: .reviewStatus)
+    reviewNotes = try container.decodeIfPresent(String.self, forKey: .reviewNotes)
 
     // Decode difficulty with fallback for unexpected values
     if let difficultyString = try container.decodeIfPresent(String.self, forKey: .difficulty) {

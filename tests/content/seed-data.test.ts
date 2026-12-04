@@ -53,7 +53,7 @@ describe('seed content', () => {
 
   it('every dua has a review status and a source reference field', () => {
     for (const dua of duas) {
-      expect(['unreviewed', 'reviewed'], dua.titleEn).toContain(dua.reviewStatus);
+      expect(['unreviewed', 'source-checked', 'reviewed'], dua.titleEn).toContain(dua.reviewStatus);
       expect(dua, dua.titleEn).toHaveProperty('sourceReference');
     }
   });

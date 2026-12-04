@@ -36,7 +36,20 @@ public enum FirestoreContentMapper {
       xpValue: data["xpValue"] as? Int ?? 10,
       audioUrl: data["audioUrl"] as? String,
       createdAt: (data["createdAt"] as? Timestamp)?.dateValue(),
-      updatedAt: (data["updatedAt"] as? Timestamp)?.dateValue()
+      updatedAt: (data["updatedAt"] as? Timestamp)?.dateValue(),
+      words: (data["words"] as? [[String: Any]])?.compactMap { w in
+        guard let ar = w["ar"] as? String else { return nil }
+        return DuaWord(ar: ar, tr: w["tr"] as? String ?? "", en: w["en"] as? String ?? "")
+      },
+      wordsSources: data["wordsSources"] as? [String],
+      wordsReviewStatus: data["wordsReviewStatus"] as? String,
+      sourceReference: (data["sourceReference"] as? [[String: Any]])?.compactMap { r in
+        guard let book = r["book"] as? String else { return nil }
+        let number = (r["number"] as? String) ?? (r["number"] as? Int).map(String.init) ?? ""
+        return DuaSourceReference(book: book, number: number, grade: r["grade"] as? String)
+      },
+      reviewStatus: data["reviewStatus"] as? String,
+      reviewNotes: data["reviewNotes"] as? String
     )
   }
 
