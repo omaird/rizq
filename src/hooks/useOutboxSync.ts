@@ -7,7 +7,8 @@ import { lastSevenDays, useWeekActivity } from "@/hooks/useWeekActivity";
 /**
  * Send saved completions: once per sign-in after the start-up check, when the
  * tab is hidden, and when the network comes back. Completions themselves
- * schedule a send 3 seconds after the last one.
+ * schedule a send 60 seconds after the last one (at most 5 minutes after
+ * the first).
  *
  * The start-up check needs this session's week query (it tells which earlier
  * sends arrived), so the first send waits for that query to succeed.

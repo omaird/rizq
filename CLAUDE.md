@@ -543,7 +543,7 @@ import { Sun, Clock, Moon } from "lucide-react";
 - A failed profile read keeps the user signed in with the device copy (`rizq_user_profile`)
 
 ### Completions (useActivity + src/lib/outbox.ts)
-- `useDailyActivity().markDuaCompleted(duaId, xp)` is the ONE completion path. It pays XP once per dua per local day, saves to the outbox, and sends one batch 3 seconds later.
+- `useDailyActivity().markDuaCompleted(duaId, xp)` is the ONE completion path. It pays XP once per dua per local day, saves to the outbox, and sends one batch 60 seconds after the last completion (at most 5 minutes after the first, and on tab hide).
 - "Done today" = the 7-day activity query (`useWeekActivity`) + outbox items + the per-user local record.
 
 ### Habit State (useUserHabits)

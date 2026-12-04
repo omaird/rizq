@@ -2,17 +2,14 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CloudOff } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { getItems, isBlocked, outboxVersion, subscribeOutbox } from "@/lib/outbox";
+import { PENDING_NOTICE_MS, getItems, isBlocked, outboxVersion, subscribeOutbox } from "@/lib/outbox";
 import { isPaused, subscribeQuota } from "@/lib/quotaGuard";
 import { cn } from "@/lib/utils";
-
-/** How long a completion may wait before the notice shows. */
-const PENDING_NOTICE_MS = 60 * 1000;
 
 /**
  * A small notice above the bottom bar: shown when cloud calls are paused (the
  * free daily quota is used up), when the rules refused a save, or when a
- * completion has waited more than a minute. Nothing is lost silently.
+ * completion has waited longer than a batch should take (6 minutes). Nothing is lost silently.
  */
 export function SyncStatusBanner() {
   const { user } = useAuth();

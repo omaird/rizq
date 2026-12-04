@@ -182,8 +182,10 @@ Sync:
 
 A completion is never written straight to Firestore. Both platforms put it in a
 local outbox and send all pending completions as **one `writeBatch`**, without
-a transaction and without a read. A batch is sent 3 seconds after the last
-completion, when the app goes to the background, and at start-up.
+a transaction and without a read. A batch is sent 60 seconds after the last
+completion and at most 5 minutes after the first one waiting, when the app
+goes to the background, and at start-up. So one practice session is one batch.
+The "saved on this device" notice shows when an item has waited over 6 minutes.
 
 Outbox item: `{ id, date (local day), duaId (integer), xp (integer), at (ms) }`.
 Web keeps it in `localStorage` key `rizq_sync_outbox`, per uid. iOS keeps it in

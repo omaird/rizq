@@ -1,8 +1,8 @@
 /**
  * Completion outbox. A completed dua is saved on the device first and sent to
- * Firestore later, all pending completions in ONE batch, 3 seconds after the
- * last one (and when the tab is hidden, when the network comes back, and after
- * sign-in). No transaction, no read.
+ * Firestore later, all pending completions in ONE batch, 60 seconds after the
+ * last one or 5 minutes after the first (and when the tab is hidden, when the
+ * network comes back, and after sign-in). No transaction, no read.
  *
  * Why not just Firestore's own offline queue: it covers "no network", but it
  * promises nothing about a write the server refuses, and refusal is what
@@ -28,7 +28,15 @@ export type { OutboxItem } from "@/lib/outboxPayload";
 
 export const OUTBOX_KEY = "rizq_sync_outbox";
 export const completedTodayKey = (uid: string) => `rizq_completed_today_${uid}`;
-export const FLUSH_DELAY_MS = 3000;
+/**
+ * A batch goes 60 s after the last completion, and at most 5 minutes after the
+ * first waiting one (and when the tab is hidden or the network returns). A
+ * practice session then costs one batch: 7 writes for 5 duas, not 3 each.
+ */
+export const FLUSH_DELAY_MS = 60 * 1000;
+export const FLUSH_MAX_WAIT_MS = 5 * 60 * 1000;
+/** The sync notice shows when a completion has waited longer than this. */
+export const PENDING_NOTICE_MS = FLUSH_MAX_WAIT_MS + 60 * 1000;
 
 type OutboxState = Record<string, { items: OutboxItem[]; blocked?: boolean }>;
 
@@ -279,16 +287,24 @@ export function reconcileOnStart(
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const maxWaitTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** Flush 3 seconds after the last call. */
+function runFlush(uid: string) {
+  const t = timers.get(uid);
+  if (t) clearTimeout(t);
+  timers.delete(uid);
+  const m = maxWaitTimers.get(uid);
+  if (m) clearTimeout(m);
+  maxWaitTimers.delete(uid);
+  void flush(uid);
+}
+
+/** Flush `delay` after the last call, and at most 5 minutes after the first. */
 export function scheduleFlush(uid: string, delay = FLUSH_DELAY_MS): void {
   const existing = timers.get(uid);
   if (existing) clearTimeout(existing);
-  timers.set(
-    uid,
-    setTimeout(() => {
-      timers.delete(uid);
-      void flush(uid);
-    }, delay),
-  );
+  timers.set(uid, setTimeout(() => runFlush(uid), delay));
+  if (!maxWaitTimers.has(uid)) {
+    maxWaitTimers.set(uid, setTimeout(() => runFlush(uid), Math.max(delay, FLUSH_MAX_WAIT_MS)));
+  }
 }
