@@ -112,3 +112,4 @@ Sticky glass headers, the floating practice counter, chips, the admin header, si
 landing loupe, `glassPrimaryButton()`, the `e2e/glass.spec.ts` budget test, snapshot re-records.
 Also: `SettingsPage.tsx`, `HomePage.tsx`, `SettingsView.swift` were owned by other sessions and
 were not edited. iOS Settings still uses the flat background.
+- `ios-after-dark-*`: dark theme on iOS 27.2, switched with the app's own Dark Mode setting.
