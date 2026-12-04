@@ -42,7 +42,7 @@ platform :ios do
       export_xcargs: "-allowProvisioningUpdates",
       export_options: {
         signingStyle: "automatic",
-        teamID: "5SA6M6679W"
+        teamID: ENV.fetch("RIZQ_TEAM_ID")
       }
     )
   end
