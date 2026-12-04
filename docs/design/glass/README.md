@@ -89,3 +89,26 @@ The API names were checked against the iOS 27.2 SDK interface files in Xcode 27.
 - `web-before-*` and `web-after-*`: 375 x 812, light theme unless the name says dark.
 - `ios-before-*` and `ios-after-*`: iPhone 17 simulator, iOS 27.2.
 - `ios-after-fallback-*`: the iOS 17 to 25 material path, forced on iOS 27.2 with `glassForceFallback`.
+
+## iOS build note (Xcode 27.2, found on untouched `main`)
+
+The standard build command fails on `main` before any of this work:
+
+- With the package versions a fresh checkout resolves, TCA 1.25.5 fails at
+  `NavigationStack+Observation.swift:149` ("cannot form key path to main actor-isolated subscript").
+- With the older versions pinned in the main checkout's `Package.resolved`, it also fails to link
+  (`swift-sharing` 1.1.3, undefined `Sharing.Shared` symbols).
+- `Package.resolved` is not tracked, because `*.xcodeproj` is gitignored.
+
+For these screenshots the app was built with one local, uncommitted change to the downloaded TCA
+copy in DerivedData: `@MainActor` added to that one `NavigationStack` initializer. With that change
+the app from this branch builds (`** BUILD SUCCEEDED **`) and runs. Nothing in the repo depends on
+that change. The project needs a real fix (a TCA version that supports Xcode 27, and a tracked
+`Package.resolved`) in a separate piece of work.
+
+## Not in this slice
+
+Sticky glass headers, the floating practice counter, chips, the admin header, sign-in panels, the
+landing loupe, `glassPrimaryButton()`, the `e2e/glass.spec.ts` budget test, snapshot re-records.
+Also: `SettingsPage.tsx`, `HomePage.tsx`, `SettingsView.swift` were owned by other sessions and
+were not edited. iOS Settings still uses the flat background.
