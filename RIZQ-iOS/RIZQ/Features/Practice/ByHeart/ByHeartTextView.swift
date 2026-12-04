@@ -3,13 +3,21 @@ import RIZQKit
 import SwiftUI
 
 /// The Arabic line of a dua as separate words. A hidden word keeps its width
-/// (the glyphs fade to opacity 0) and shows a small dot in its place.
+/// (the glyphs fade to opacity 0) and shows a gold bar of the same width in its place.
 /// VoiceOver hears "hidden word" instead of the Arabic.
 struct ByHeartTextView: View {
   @Bindable var store: StoreOf<ByHeartFeature>
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private let arabicFont = Font.custom("Amiri-Regular", size: 28)
+
+  /// Warm gold for a hidden word. Mirrors the web `--byheart-bar` token:
+  /// hsl(38 65% 45%) in light (3:1 on the card), hsl(38 65% 58%) in dark (about 7:1).
+  static let barColor = Color(UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 218 / 255, green: 166 / 255, blue: 78 / 255, alpha: 1)
+      : UIColor(red: 189 / 255, green: 135 / 255, blue: 40 / 255, alpha: 1)
+  })
 
   var body: some View {
     let hidden = store.hiddenIndices
@@ -30,18 +38,24 @@ struct ByHeartTextView: View {
     let word = store.words?[token.index]
     let hasButton = word != nil && !isHidden
     HStack(spacing: 0) {
-      ZStack {
-        Text(token.core)
-          .font(arabicFont)
-          .foregroundStyle(Color.rizqText)
-          .opacity(isHidden ? 0 : 1)
-          .scaleEffect(isHidden ? 0.6 : 1)
-        Circle()
-          .fill(Color.sandDeep)
-          .frame(width: 6, height: 6)
+      Text(token.core)
+        .font(arabicFont)
+        .foregroundStyle(Color.rizqText)
+        .opacity(isHidden ? 0 : 1)
+        .scaleEffect(isHidden ? 0.6 : 1)
+        // The bar takes the real word's size: as wide as the word, 40% of its
+        // line height, centred. The word stays in the layout, so lines never move.
+        .overlay {
+          GeometryReader { geo in
+            Capsule()
+              .fill(Self.barColor)
+              .frame(width: geo.size.width, height: geo.size.height * 0.4)
+              .position(x: geo.size.width / 2, y: geo.size.height / 2)
+          }
           .opacity(isHidden ? 1 : 0)
-          .scaleEffect(isHidden ? 1 : 0.4)
-      }
+          .scaleEffect(isHidden ? 1 : 0.9)
+          .allowsHitTesting(false)
+        }
       // The glyphs speak as one element ("hidden word" when hidden). With a word
       // button on top, the button speaks instead (transliteration + hint).
       .accessibilityElement(children: .ignore)

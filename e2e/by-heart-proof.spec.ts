@@ -49,7 +49,7 @@ test.describe('By Heart proof on dua 3', () => {
     await signInAsEmulatorUser(page, { email: 'byheart@example.com', displayName: 'By Heart' });
   });
 
-  test('levels hide words as dots without moving any word', async ({ page }) => {
+  test('levels hide words as gold bars at word width without moving any word', async ({ page }) => {
     await openProof(page, 0);
     const widths0 = await wordWidths(page);
     const tops0 = await wordTops(page);
@@ -68,6 +68,20 @@ test.describe('By Heart proof on dua 3', () => {
       const hiddenCount = await page.locator('.sr-only', { hasText: 'hidden word' }).count();
       expect(hiddenCount).toBe(level === 2 ? 5 : 9);
       await shot(page, `web-level-${level}`);
+    }
+    // Level 5: every word is a gold bar exactly as wide as the word, 40% of the line high.
+    const bars = await page.$$eval('[data-word-index]', (els) =>
+      els.map((e) => {
+        const box = e.getBoundingClientRect();
+        const bar = e.querySelector('span[aria-hidden="true"].rounded-full')!.getBoundingClientRect();
+        return { boxW: box.width, barW: bar.width, ratio: bar.height / box.height, opacity: getComputedStyle(e.querySelector('span[aria-hidden="true"].rounded-full')!).opacity };
+      }),
+    );
+    for (const b of bars) {
+      expect(Math.abs(b.barW - b.boxW)).toBeLessThanOrEqual(0.5);
+      expect(b.ratio).toBeGreaterThan(0.38);
+      expect(b.ratio).toBeLessThan(0.42);
+      expect(b.opacity).toBe('1');
     }
     await expect(page.getByText('Transliteration hidden')).toBeVisible();
     await expect(page.getByText('Translation hidden')).toBeVisible();
@@ -174,12 +188,30 @@ test.describe('By Heart proof on dua 3', () => {
     await page.goto('/practice/3?byHeartLevel=0');
     await page.locator('[data-byheart-line]').waitFor();
     await page.waitForTimeout(800);
-    await page.getByRole('button', { name: 'I knew it' }).click();
-    // No wait: the new dots must already be fully shown.
-    const opacities = await page.$$eval('[data-word-index] > span[aria-hidden="true"].rounded-full', (els) =>
-      els.map((e) => getComputedStyle(e).opacity),
+    // Sample every bar on every frame for 500 ms from the click. With motion on,
+    // a new bar spends at least 360 ms part-faded (120 ms delay + 240 ms fade).
+    // With reduced motion it must jump straight from hidden to fully shown.
+    const sampling = page.evaluate(
+      () =>
+        new Promise<{ partial: number; final: string[] }>((resolve) => {
+          const read = () =>
+            [...document.querySelectorAll('[data-word-index] > span[aria-hidden="true"].rounded-full')].map(
+              (e) => getComputedStyle(e).opacity,
+            );
+          let partial = 0;
+          const start = performance.now();
+          const tick = () => {
+            partial += read().filter((o) => Number(o) > 0.01 && Number(o) < 0.99).length;
+            if (performance.now() - start < 500) requestAnimationFrame(tick);
+            else resolve({ partial, final: read() });
+          };
+          requestAnimationFrame(tick);
+        }),
     );
-    expect(opacities.filter((o) => o === '1').length).toBe(3);
+    await page.getByRole('button', { name: 'I knew it' }).click();
+    const { partial, final } = await sampling;
+    expect(partial).toBe(0);
+    expect(final.filter((o) => o === '1').length).toBe(3);
     await shot(page, `web-level-1-reduced-motion`);
   });
 });

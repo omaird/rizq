@@ -8,9 +8,9 @@ Dev and debug builds only. Production web builds and iOS release builds do not s
 | Level | Web (375 px wide) | iOS (iPhone 17e simulator) |
 |---|---|---|
 | 0, nothing hidden | `web-level-0.png` | `ios-level-0.png` |
-| 2, half the words are dots | `web-level-2.png` | `ios-level-2.png` |
+| 2, half the words are gold bars | `web-level-2.png` | `ios-level-2.png` |
 | 2, dark | `web-level-2-dark.png` | `ios-level-2-dark.png` |
-| 4, all words dots, transliteration hidden | `web-level-4.png` | `ios-level-4.png` |
+| 4, all words are bars, transliteration hidden | `web-level-4.png` | `ios-level-4.png` |
 | 5, translation also hidden | `web-level-5.png` | `ios-level-5.png` |
 | Word meaning open (level 2, word 1) | `web-word-meaning.png` | `ios-word-meaning.png` |
 | Reduced motion, level 1 just after "I knew it" | `web-level-1-reduced-motion.png` | not taken |
@@ -25,14 +25,14 @@ Web shots are 375 px wide and 1180 px tall, so the bottom bar does not cover the
 
 ## What it shows
 
-- Hidden words become 6 px / 6 pt dots in sand deep `#A67C52`. Each word keeps its own width, so the line breaks never move. The web test checks that every word box keeps its width and position at levels 0, 2, 4 and 5.
+- Each hidden word becomes one soft gold rounded bar. The bar is as wide as the word's rendered width and 40% of the line height, centred on the text. The word stays in the layout, so lines never reflow. The web test checks word widths and positions at levels 0, 2, 4 and 5. It also checks that each bar matches its word's width and is 40% of the line high.
+- Colour token `--byheart-bar` (web) and `ByHeartTextView.barColor` (iOS), in the streak gold hue. Light: hsl(38 65% 45%), 3.05:1 on the card. Dark: hsl(38 65% 58%), about 7:1. Motion: the word fades and shrinks, and the bar grows in from 0.9 scale. With reduced motion, the end state shows at once.
 - "I knew it", "Show me" and "Peek" sit under the card, outside the tap-to-count area. Tests check that these buttons, a word tap and closing the meaning card never count a repetition.
-- The word meanings are copied from dua 3 in the seed. Their status is "source-checked", not "reviewed", so the card says "Unreviewed draft".
+- The word meanings come from dua 3's own `words` in the bundled content. Their status is "source-checked", not "reviewed", so the card says "Unreviewed draft".
 - By Heart state is saved on the device only (`rizq_by_heart_<uid>`). It makes no Firestore reads or writes.
 
-## Open choices for the owner
+## Owner decision
 
-1. Dot size: 6 px / 6 pt (as built), or 5 or 8.
-2. Dot colour: sand deep `#A67C52` (as built; 3.6:1 on the light web card and 4.15:1 on the dark one, so it meets the 3:1 rule), or gold. Gold is below 3:1 in light mode and needs a darker ring.
+Gate: dot style = gold bars at word length, approved 2026-12-04.
 
-Decision: _not yet recorded_. Write "Approved on {date}: dot {size}, colour {token}" here.
+The earlier choice between dot size and dot colour is closed by this decision.

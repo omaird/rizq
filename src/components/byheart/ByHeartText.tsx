@@ -23,7 +23,7 @@ interface ByHeartTextProps {
 
 /**
  * The Arabic line of a dua as separate words. A hidden word keeps its box (so
- * the line never re-wraps) and shows a small dot in its place. Screen readers
+ * the line never re-wraps) and shows a gold bar of the same width in its place. Screen readers
  * hear "hidden word" instead of the Arabic.
  */
 export const ByHeartText = /* @__PURE__ */ forwardRef<HTMLParagraphElement, ByHeartTextProps>(function ByHeartText(
@@ -77,7 +77,7 @@ export const ByHeartText = /* @__PURE__ */ forwardRef<HTMLParagraphElement, ByHe
         const order = Math.max(0, changed.indexOf(token.index));
         const delay = Math.min(order * STAGGER_S, MAX_STAGGER_S);
         const wordTransition = reduceMotion ? { duration: 0 } : { duration: 0.32, ease: EASE_OUT, delay };
-        const dotTransition = reduceMotion
+        const barTransition = reduceMotion
           ? { duration: 0 }
           : isHidden
             ? { duration: 0.24, ease: EASE_OUT, delay: delay + 0.12 }
@@ -100,10 +100,11 @@ export const ByHeartText = /* @__PURE__ */ forwardRef<HTMLParagraphElement, ByHe
             </motion.span>
             <motion.span
               aria-hidden
-              className="pointer-events-none absolute left-1/2 top-1/2 -ml-[3px] -mt-[3px] h-1.5 w-1.5 rounded-full bg-sand-deep"
+              // A gold bar exactly as wide as the word box, 40% of the line height, centred.
+              className="pointer-events-none absolute inset-x-0 top-[30%] h-[40%] rounded-full bg-[hsl(var(--byheart-bar))]"
               initial={false}
-              animate={{ opacity: isHidden ? 1 : 0, scale: isHidden ? 1 : 0.4 }}
-              transition={dotTransition}
+              animate={{ opacity: isHidden ? 1 : 0, scale: isHidden ? 1 : 0.9 }}
+              transition={barTransition}
             />
             {isHidden && (
               <span className="sr-only" lang="en">
@@ -130,7 +131,7 @@ export const ByHeartText = /* @__PURE__ */ forwardRef<HTMLParagraphElement, ByHe
                     onKeyDown={(e) => onWordKeyDown(e, token.index)}
                   />
                 </PopoverTrigger>
-                <WordMeaningPopover word={word} unreviewed={wordsUnreviewed} />
+                <WordMeaningPopover word={word} unreviewed={wordsUnreviewed} onClose={() => setOpenIndex(null)} />
               </Popover>
             )}
           </span>

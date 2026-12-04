@@ -19,10 +19,11 @@ function swallowNextPlainClick(target: EventTarget | null) {
 interface WordMeaningPopoverProps {
   word: DuaWord;
   unreviewed: boolean;
+  onClose: () => void;
 }
 
 /** The meaning card for one Arabic word. Solid card surface: it holds Arabic. */
-export function WordMeaningPopover({ word, unreviewed }: WordMeaningPopoverProps) {
+export function WordMeaningPopover({ word, unreviewed, onClose }: WordMeaningPopoverProps) {
   return (
     <PopoverContent
       side="bottom"
@@ -31,6 +32,14 @@ export function WordMeaningPopover({ word, unreviewed }: WordMeaningPopoverProps
       className="w-auto min-w-[11rem] max-w-[16rem] rounded-islamic border border-primary/15 bg-card p-4 text-center text-foreground shadow-elevated duration-150 motion-reduce:animate-none"
       // React events bubble through portals: keep clicks here away from the card.
       onClick={(e) => e.stopPropagation()}
+      // Close on Escape here too: when the card is reopened during its exit
+      // animation, Radix's own Escape layer can miss the key.
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       onPointerDownOutside={(e) => swallowNextPlainClick(e.target)}
       aria-label={`Meaning of ${word.tr}`}
     >
