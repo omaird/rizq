@@ -444,7 +444,7 @@ struct HomeFeature {
       case .shareQuoteTapped:
         // Set share text to trigger share sheet in the view
         let quote = state.dailyQuote
-        state.shareText = "\"\(quote.englishText)\"\n\n— \(quote.source)\n\nShared from Razzaq App"
+        state.shareText = "\"\(quote.englishText)\"\n\n— \(quote.source)\n\nShared from RIZQ"
         return .none
 
       case .dismissShare:

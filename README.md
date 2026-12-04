@@ -1,4 +1,4 @@
-# Razzaq
+# RIZQ
 
 A gamified Islamic dua (supplication) practice and habit-tracking app. Users practice authentic duas, build daily routines through "Journeys," earn XP, level up, and track streaks. Features a warm, luxury Islamic aesthetic with smooth animations and a mobile-first design.
 
@@ -84,7 +84,7 @@ Navigate to **http://localhost:8081** in your browser. Sign in with Google or Gi
 ### Project Structure
 
 ```
-razzaq-app/
+rizq-app/
 ├── src/
 │   ├── components/
 │   │   ├── ui/              # shadcn/ui primitives
