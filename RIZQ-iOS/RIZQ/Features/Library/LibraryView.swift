@@ -34,6 +34,7 @@ struct LibraryView: View {
       item: $store.scope(state: \.referenceSheet, action: \.referenceSheet)
     ) { sheetStore in
       DuaReferenceSheetView(store: sheetStore)
+        .rizqSheetChrome()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
@@ -41,6 +42,7 @@ struct LibraryView: View {
       item: $store.scope(state: \.addToAdkharSheet, action: \.addToAdkharSheet)
     ) { sheetStore in
       AddToAdkharSheetView(store: sheetStore)
+        .rizqSheetChrome()
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }
@@ -232,11 +234,22 @@ struct AddToAdkharSheetView: View {
             .font(.rizqSansSemiBold(.title3))
             .foregroundStyle(Color.rizqText)
 
+          // Arabic is reading text: solid card, never glass.
           Text(store.dua.arabicText)
             .font(.rizqArabic(.title3))
             .foregroundStyle(Color.rizqText)
             .multilineTextAlignment(.center)
             .environment(\.layoutDirection, .rightToLeft)
+            .frame(maxWidth: .infinity)
+            .padding(RIZQSpacing.md)
+            .background(
+              RoundedRectangle(cornerRadius: RIZQRadius.btn, style: .continuous)
+                .fill(Color.rizqCard)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: RIZQRadius.btn, style: .continuous)
+                .stroke(Color.rizqBorder, lineWidth: 1)
+            )
         }
         .padding(.horizontal, RIZQSpacing.lg)
 
@@ -288,7 +301,7 @@ struct AddToAdkharSheetView: View {
           } label: {
             Text("Cancel")
               .font(.rizqSansMedium(.headline))
-              .foregroundStyle(Color.rizqTextSecondary)
+              .foregroundStyle(Color.rizqText)
           }
           .disabled(store.isSaving)
         }

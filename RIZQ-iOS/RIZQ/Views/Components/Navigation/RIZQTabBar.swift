@@ -5,29 +5,28 @@ struct RIZQTabBar: View {
   @Binding var selectedTab: AppFeature.Tab
 
   var body: some View {
-    HStack(spacing: 0) {
-      TabBarItem(tab: .home, selectedTab: selectedTab) {
-        selectedTab = .home
+    // Bar and centre button are glass shapes that sit together, so they share one group.
+    GlassSurfaceGroup {
+      HStack(spacing: 0) {
+        TabBarItem(tab: .home, selectedTab: selectedTab) {
+          selectedTab = .home
+        }
+        TabBarItem(tab: .journeys, selectedTab: selectedTab) {
+          selectedTab = .journeys
+        }
+        AdkharFABItem(isSelected: selectedTab == .adkhar) {
+          selectedTab = .adkhar
+        }
+        TabBarItem(tab: .library, selectedTab: selectedTab) {
+          selectedTab = .library
+        }
+        TabBarItem(tab: .settings, selectedTab: selectedTab) {
+          selectedTab = .settings
+        }
       }
-      TabBarItem(tab: .journeys, selectedTab: selectedTab) {
-        selectedTab = .journeys
-      }
-      AdkharFABItem(isSelected: selectedTab == .adkhar) {
-        selectedTab = .adkhar
-      }
-      TabBarItem(tab: .library, selectedTab: selectedTab) {
-        selectedTab = .library
-      }
-      TabBarItem(tab: .settings, selectedTab: selectedTab) {
-        selectedTab = .settings
-      }
+      .frame(height: 68)
+      .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
-    .frame(height: 68)
-    .background(
-      RoundedRectangle(cornerRadius: 28, style: .continuous)
-        .fill(Color.rizqCard)
-        .shadowSoft()
-    )
     .padding(.horizontal, RIZQSpacing.md)
     .padding(.bottom, RIZQSpacing.xs)
   }
@@ -47,9 +46,9 @@ private struct TabBarItem: View {
           .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
           .frame(height: 24)
         Text(tab.title)
-          .font(.system(size: 10, weight: .medium))
+          .font(.system(size: 10, weight: isSelected ? .bold : .medium))
       }
-      .foregroundStyle(isSelected ? Color.rizqPrimary : Color.rizqTextSecondary)
+      .foregroundStyle(isSelected ? Color.glassInkAccent : Color.rizqText.opacity(0.75))
       .frame(maxWidth: .infinity)
       .contentShape(Rectangle())
     }
@@ -70,7 +69,7 @@ private struct AdkharFABItem: View {
 
         Text(AppFeature.Tab.adkhar.title)
           .font(.system(size: 10, weight: .semibold))
-          .foregroundStyle(isSelected ? Color.rizqPrimary : Color.rizqTextSecondary)
+          .foregroundStyle(isSelected ? Color.glassInkAccent : Color.rizqText.opacity(0.75))
       }
       .frame(maxWidth: .infinity)
       .contentShape(Rectangle())
@@ -78,72 +77,58 @@ private struct AdkharFABItem: View {
     .buttonStyle(.plain)
   }
 
-  // ─────────────────────────────────────────────────────────────────────
-  // TODO: pick treatment — this is the block that defines the FAB's feel.
-  //
-  // Knobs to tune (try one at a time):
-  //   • Fill: swap LinearGradient.rizqPrimaryGradient for a brighter
-  //     sand→gold gradient, e.g.
-  //         LinearGradient(colors: [.sandWarm, .goldBright],
-  //                        startPoint: .top, endPoint: .bottom)
-  //     …or a flat fill: `.fill(Color.rizqPrimary)` for a more restrained
-  //     look closer to the rest of the bar.
-  //   • Size: 56pt feels prominent but balanced. Push to 60–64pt for a
-  //     bolder, more obviously-the-main-action vibe.
-  //   • Glow: `.shadowGlowPrimary()` is the warm halo. Stack with
-  //     `.shadowSoft()` for more depth, or replace with a custom shadow.
-  //   • Ring/stroke: add `.overlay(Circle().stroke(Color.creamWarm
-  //     .opacity(0.5), lineWidth: 2))` for a subtle inner ring that
-  //     reads as a "badge."
-  //   • Icon: weight `.bold` is assertive; `.semibold` is calmer.
-  //     `.foregroundStyle(.white)` for max contrast, or `Color.mocha`
-  //     for a warmer, embossed feel against the sand fill.
-  //   • Selected feedback: `scaleEffect(isSelected ? 1.08 : 1.0)` is
-  //     subtle. Bump to 1.12 for a more dramatic press response, or
-  //     pair with a brighter glow when selected.
-  // ─────────────────────────────────────────────────────────────────────
+  /// Sand-tinted glass on iOS 26+, sand fill below that. The icon is mocha so it
+  /// keeps contrast on the sand tint in both light and dark.
   private var fabCircle: some View {
-    ZStack {
-      Circle()
-        .fill(LinearGradient.rizqPrimaryGradient)
-        .frame(width: 56, height: 56)
-        .shadowGlowPrimary()
-
-      Image(systemName: AppFeature.Tab.adkhar.icon)
-        .font(.system(size: 24, weight: .bold))
-        .foregroundStyle(.white)
-    }
-    .scaleEffect(isSelected ? 1.08 : 1.0)
-    .animation(.spring(response: 0.35, dampingFraction: 0.7), value: isSelected)
+    Image(systemName: AppFeature.Tab.adkhar.icon)
+      .font(.system(size: 24, weight: .bold))
+      .foregroundStyle(Color.mocha)
+      .frame(width: 56, height: 56)
+      .glassSurface(.regular, in: Circle(), tint: Color.rizqPrimary, interactive: true)
+      .scaleEffect(isSelected ? 1.08 : 1.0)
+      .animation(.spring(response: 0.35, dampingFraction: 0.7), value: isSelected)
   }
 }
 
 #Preview("Light") {
-  StatefulPreviewWrapper(AppFeature.Tab.adkhar) { tab in
-    VStack {
-      Spacer()
-      Rectangle().fill(Color.rizqBackground).overlay(
-        Text("Content area").foregroundStyle(.secondary)
-      )
-      RIZQTabBar(selectedTab: tab)
-    }
-    .ignoresSafeArea(edges: .top)
-  }
-  .preferredColorScheme(.light)
+  TabBarPreview(tab: .adkhar)
+    .preferredColorScheme(.light)
 }
 
 #Preview("Dark") {
-  StatefulPreviewWrapper(AppFeature.Tab.home) { tab in
-    VStack {
-      Spacer()
-      Rectangle().fill(Color.rizqBackground).overlay(
-        Text("Content area").foregroundStyle(.secondary)
-      )
-      RIZQTabBar(selectedTab: tab)
+  TabBarPreview(tab: .home)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Forced fallback (iOS 17 to 25 look)") {
+  TabBarPreview(tab: .library)
+    .environment(\.glassForceFallback, true)
+    .preferredColorScheme(.light)
+}
+
+private struct TabBarPreview: View {
+  let tab: AppFeature.Tab
+
+  var body: some View {
+    StatefulPreviewWrapper(tab) { tab in
+      ScrollView {
+        VStack(spacing: RIZQSpacing.md) {
+          ForEach(0..<12, id: \.self) { index in
+            Text("Content row \(index + 1)")
+              .foregroundStyle(Color.rizqText)
+              .frame(maxWidth: .infinity)
+              .padding(RIZQSpacing.xl)
+              .rizqCard()
+          }
+        }
+        .padding(RIZQSpacing.lg)
+      }
+      .rizqPageBackground()
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        RIZQTabBar(selectedTab: tab)
+      }
     }
-    .ignoresSafeArea(edges: .top)
   }
-  .preferredColorScheme(.dark)
 }
 
 /// Tiny helper for previews that need a mutable binding.

@@ -2,6 +2,7 @@ import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Home, BookOpen, Sparkles, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DawnBackdrop } from "@/components/glass";
 
 const navItems = [
   { path: "/", icon: Home, label: "Home" },
@@ -14,16 +15,21 @@ export function BottomNav() {
   const location = useLocation();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50" aria-label="Main navigation">
-      {/* Gradient fade at top */}
-      <div className="absolute -top-6 left-0 right-0 h-6 gradient-fade-up pointer-events-none" />
+    <>
+    {/* Dawn light behind every page that shows the nav. The page keeps its own
+        star pattern, so the backdrop draws light only. */}
+    <DawnBackdrop pattern={false} />
 
-      {/* Main navigation bar */}
-      <div className="relative bg-card/95 backdrop-blur-md border-t border-border/50 shadow-soft">
+    <nav
+      className="fixed bottom-0 left-0 right-0 z-50 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pointer-events-none"
+      aria-label="Main navigation"
+    >
+      {/* Floating sand-glass bar. Text on it is foreground or accent only. */}
+      <div className="relative mx-auto max-w-md rounded-[28px] glass-sand pointer-events-auto">
         {/* Subtle pattern */}
-        <div className="absolute inset-0 islamic-pattern-dense opacity-20 pointer-events-none" />
+        <div className="absolute inset-0 rounded-[28px] islamic-pattern-dense opacity-20 pointer-events-none" />
 
-        <div className="relative mx-auto flex h-[72px] max-w-md items-center justify-around px-4">
+        <div className="relative flex h-[70px] items-center justify-around px-4">
           {navItems.map((item) => {
             const isActive =
               location.pathname === item.path ||
@@ -40,7 +46,7 @@ export function BottomNav() {
                 <motion.div
                   className={cn(
                     "relative flex flex-col items-center gap-1 transition-colors",
-                    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                    isActive ? "text-glass-ink" : "text-foreground/80 hover:text-foreground"
                   )}
                   whileTap={{ scale: 0.9 }}
                 >
@@ -61,7 +67,7 @@ export function BottomNav() {
                     {/* Active glow */}
                     {isActive && (
                       <motion.div
-                        className="absolute inset-0 -z-10 rounded-full bg-primary/20 blur-md"
+                        className="absolute inset-0 -z-10 rounded-full bg-primary/30 blur-md"
                         initial={{ opacity: 0, scale: 0.5 }}
                         animate={{ opacity: 1, scale: 1.5 }}
                         transition={{ duration: 0.3 }}
@@ -72,8 +78,8 @@ export function BottomNav() {
                   {/* Label */}
                   <span
                     className={cn(
-                      "text-[10px] font-semibold tracking-wide transition-colors",
-                      isActive && "text-primary"
+                      "text-[10px] tracking-wide transition-colors",
+                      isActive ? "font-bold text-glass-ink" : "font-semibold"
                     )}
                   >
                     {item.label}
@@ -82,7 +88,7 @@ export function BottomNav() {
                   {/* Active indicator dot */}
                   {isActive && (
                     <motion.div
-                      className="absolute -bottom-1 left-1/2 h-1 w-1 rounded-full bg-primary shadow-glow-primary"
+                      className="absolute -bottom-1 left-1/2 h-1 w-1 rounded-full bg-glass-ink shadow-glow-primary"
                       initial={{ scale: 0, x: "-50%" }}
                       animate={{ scale: 1, x: "-50%" }}
                       transition={{ type: "spring", stiffness: 400, damping: 15 }}
@@ -93,10 +99,8 @@ export function BottomNav() {
             );
           })}
         </div>
-
-        {/* Bottom safe area for iPhone */}
-        <div className="h-safe-area-inset-bottom bg-card" />
       </div>
     </nav>
+    </>
   );
 }

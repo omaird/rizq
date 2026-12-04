@@ -38,7 +38,7 @@ struct QuickPracticeSheet: View {
             sectionView(title: "Translation") {
               Text(habit.translation)
                 .font(.rizqSans(.body))
-                .foregroundStyle(Color.rizqTextSecondary)
+                .foregroundStyle(Color.rizqText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -74,7 +74,6 @@ struct QuickPracticeSheet: View {
           .padding(.top, 8)
         }
       }
-      .background(Color.rizqCard)
 
       // Completion Toast — compact, non-blocking replacement for the
       // previous full-screen overlay. Sheet content stays visible behind it.
@@ -96,7 +95,7 @@ struct QuickPracticeSheet: View {
 
         Text("+\(habit.xpValue) XP")
           .font(.rizqMono(.subheadline))
-          .foregroundStyle(Color.rizqPrimary)
+          .foregroundStyle(Color.glassInkAccent)
       }
 
       Spacer()
@@ -109,7 +108,7 @@ struct QuickPracticeSheet: View {
 
           Image(systemName: "xmark")
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Color.rizqTextSecondary)
+            .foregroundStyle(Color.rizqText)
         }
       }
       .accessibilityLabel("Close")
@@ -133,9 +132,14 @@ struct QuickPracticeSheet: View {
         .environment(\.layoutDirection, .rightToLeft)
     }
     .frame(maxWidth: .infinity)
+    // Arabic is reading text: solid card, never glass.
     .background(
       RoundedRectangle(cornerRadius: RIZQRadius.islamic)
-        .fill(Color.rizqMuted.opacity(0.15))
+        .fill(Color.rizqCard)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: RIZQRadius.islamic)
+        .stroke(Color.rizqBorder, lineWidth: 1)
     )
   }
 
@@ -144,7 +148,7 @@ struct QuickPracticeSheet: View {
     VStack(alignment: .leading, spacing: 8) {
       Text(title.uppercased())
         .font(.rizqSans(.caption2))
-        .foregroundStyle(Color.rizqTextSecondary)
+        .foregroundStyle(Color.glassInkAccent)
         .tracking(1)
 
       content()
@@ -207,7 +211,7 @@ struct QuickPracticeSheet: View {
       HStack {
         Text("Progress")
           .font(.rizqSans(.subheadline))
-          .foregroundStyle(Color.rizqTextSecondary)
+          .foregroundStyle(Color.rizqText)
 
         Spacer()
 

@@ -18,7 +18,7 @@ export function PracticeContextTabs({
       <div
         className={cn(
           'grid w-full grid-cols-2 h-11',
-          'bg-secondary/50 rounded-btn p-1'
+          'bg-secondary rounded-btn p-1'
         )}
       >
         <button

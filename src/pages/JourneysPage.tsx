@@ -7,6 +7,7 @@ import { JourneyList } from "@/components/journeys";
 import { useJourneys } from "@/hooks/useJourneys";
 import { useUserHabits } from "@/hooks/useUserHabits";
 import type { Journey } from "@/types/habit";
+import { DawnBackdrop } from "@/components/glass";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -74,8 +75,8 @@ export default function JourneysPage() {
 
   return (
     <div className="min-h-screen bg-background pb-20">
-      {/* Background pattern */}
-      <div className="fixed inset-0 islamic-pattern opacity-30 pointer-events-none" />
+      {/* Dawn light + star pattern */}
+      <DawnBackdrop />
 
       {/* Gradient overlay at top */}
       <div className="fixed top-0 left-0 right-0 h-32 gradient-fade-down pointer-events-none z-10" />

@@ -1,11 +1,11 @@
 import { useNavigate } from "react-router-dom";
 import { Book, RotateCcw, Clock, Sparkles } from "lucide-react";
 import {
-  Sheet,
-  SheetContent,
+  GlassSheet,
+  GlassSheetContent,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui/sheet";
+} from "@/components/glass";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { HabitWithDua } from "@/types/habit";
@@ -33,15 +33,15 @@ export function HabitPreviewSheet({
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="rounded-t-2xl">
+    <GlassSheet open={open} onOpenChange={onOpenChange}>
+      <GlassSheetContent>
         <SheetHeader className="text-left">
           <SheetTitle className="text-lg">{dua.title}</SheetTitle>
         </SheetHeader>
 
         <div className="mt-4 space-y-4">
           {/* Arabic text */}
-          <div className="rounded-lg bg-muted/50 p-4 text-center">
+          <div className="rounded-lg border border-border bg-card p-4 text-center">
             <p
               className="font-arabic text-xl leading-loose text-foreground"
               dir="rtl"
@@ -51,7 +51,7 @@ export function HabitPreviewSheet({
           </div>
 
           {/* Translation */}
-          <p className="text-sm italic text-muted-foreground">
+          <p className="text-sm italic text-glass-ink">
             "{dua.translation}"
           </p>
 
@@ -92,7 +92,7 @@ export function HabitPreviewSheet({
             )}
           </Button>
         </div>
-      </SheetContent>
-    </Sheet>
+      </GlassSheetContent>
+    </GlassSheet>
   );
 }

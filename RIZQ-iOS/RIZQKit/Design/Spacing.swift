@@ -114,10 +114,10 @@ public extension View {
       .clipShape(RoundedRectangle(cornerRadius: RIZQRadius.btn))
   }
 
-  /// Page background with Islamic pattern
+  /// Page background: cream with the slow dawn light, so glass chrome has colour behind it
   func rizqPageBackground() -> some View {
     self
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(Color.rizqBackground)
+      .background(DawnLightBackdrop().ignoresSafeArea())
   }
 }
