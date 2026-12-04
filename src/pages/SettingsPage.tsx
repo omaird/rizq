@@ -276,11 +276,6 @@ export default function SettingsPage() {
     try {
       const db = getDb();
 
-      // Drop completions not sent yet, so the next batch cannot add old XP
-      // back after the reset, and drop the device copies of the profile.
-      clearOutbox(user.id);
-      clearProfile();
-
       // Reset gamification fields on user_profiles. `lastActiveDate: null` so the
       // next completion starts a fresh streak rather than continuing the prior one.
       await updateDoc(doc(db, "user_profiles", user.id), {
@@ -310,6 +305,10 @@ export default function SettingsPage() {
         await batch.commit();
       }
 
+      // Only now that the reset reached Firestore: drop completions not sent
+      // yet (so no batch adds old XP back) and the device copy of the profile.
+      clearOutbox(user.id);
+      clearProfile();
       queryClient.setQueryData(weekActivityKey(user.id), []);
       await refreshProfile();
       toast({

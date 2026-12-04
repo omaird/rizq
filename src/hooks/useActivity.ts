@@ -109,8 +109,10 @@ export function useDailyActivity() {
       if (!item) return false;
       // Keep the shared week cache in step, so the completion still shows
       // after the outbox has sent it (the week query is not refetched).
+      // Only when the week is really loaded: inventing it here would make the
+      // query look successful, and the start-up check would trust it.
       queryClient.setQueryData<DailyActivity[]>(weekActivityKey(uid), (prev) =>
-        mergeActivities(prev ?? [], [item], { date: item.date, duaIds: [] }),
+        prev === undefined ? prev : mergeActivities(prev, [item], { date: item.date, duaIds: [] }),
       );
       await addXp(item.xp);
       scheduleFlush(uid);

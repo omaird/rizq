@@ -40,6 +40,13 @@ export interface UserProfile {
   /** Local calendar day, `YYYY-MM-DD`. See docs/DATA-CONTRACT.md. */
   lastActiveDate: string | null;
   isAdmin: boolean;
+  /**
+   * True for a default profile made on the device because the server could not
+   * be read (free quota used up, first sign-in). The outbox never writes it:
+   * its level and streak would overwrite the real ones. Replaced by a real
+   * read as soon as the cloud is back.
+   */
+  provisional?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -88,8 +95,18 @@ function withPendingCompletions(profile: UserProfile): UserProfile {
   return applyItems(profile, getUnsentItems(profile.userId));
 }
 
+/**
+ * Make `profile` the one the next outbox batch writes. Called at the same time
+ * as setProfile, not in an effect: an effect runs after the children's
+ * effects, so a send started there would use the old profile.
+ */
+function publishToOutbox(profile: UserProfile | null): void {
+  setOutboxProfile(profile && !profile.provisional ? profile.userId : null, profile);
+}
+
 function localDefaultProfile(fbUser: FirebaseUser): UserProfile {
   return {
+    provisional: true,
     id: fbUser.uid,
     userId: fbUser.uid,
     displayName: fbUser.displayName ?? "Traveler",
@@ -214,9 +231,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // The outbox writes this profile's level, streak and last active day.
+  // Backstop: keep the outbox profile in step with what is shown.
   useEffect(() => {
-    setOutboxProfile(profile?.userId ?? null, profile);
+    publishToOutbox(profile);
   }, [profile]);
 
   // Listen to Firebase auth state changes
@@ -226,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!fbUser) {
         setUser(null);
         setProfile(null);
+        publishToOutbox(null);
         setIsAuthLoading(false);
         return;
       }
@@ -233,26 +251,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const mapped = mapFirebaseUserToAuthUser(fbUser);
       setUser(mapped);
       setIsLoadingProfile(true);
+      // Keep the user signed in when we have something to show: the last
+      // profile seen on this device (it already includes pending completions:
+      // every local change saves it), or, when the free quota is used up, a
+      // provisional default that the outbox does not write.
+      const showDeviceCopy = (quota: boolean): boolean => {
+        const snapshot = loadProfile(fbUser.uid);
+        if (!snapshot && !quota) return false;
+        const local = snapshot ?? withPendingCompletions(localDefaultProfile(fbUser));
+        setProfile(local);
+        publishToOutbox(local);
+        if (snapshot) saveProfile(local);
+        return true;
+      };
       try {
         if (isPaused()) {
-          // The free quota was used up a moment ago. Do not spend a request.
-          throw Object.assign(new Error("Cloud paused"), { code: "resource-exhausted" });
+          // Cloud calls are paused (quota). Spend no request; do not restart
+          // the pause either.
+          showDeviceCopy(true);
+          return;
         }
         const loadedProfile = withPendingCompletions(await getOrCreateProfile(fbUser));
         setProfile(loadedProfile);
+        publishToOutbox(loadedProfile);
         saveProfile(loadedProfile);
       } catch (error) {
-        // Keep the user signed in when we have something to show: the last
-        // profile seen on this device, or (when the free quota is used up)
-        // a fresh local profile that the outbox writes later.
         const quota = isQuotaError(error);
         if (quota) pause();
-        const snapshot = loadProfile(fbUser.uid);
-        if (snapshot || quota) {
+        if (showDeviceCopy(quota)) {
           console.warn("Profile read failed; using the copy on this device.", error);
-          const local = withPendingCompletions(snapshot ?? localDefaultProfile(fbUser));
-          setProfile(local);
-          saveProfile(local);
         } else {
           // No copy on this device and not a quota refusal (for example a
           // rules denial). Sign out so the user is not left in a state with
@@ -285,12 +312,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     const auth = getFirebaseAuth();
     const fbUser = auth.currentUser;
-    if (!fbUser) return;
+    if (!fbUser || isPaused()) return;
 
     setIsLoadingProfile(true);
     try {
       const loadedProfile = withPendingCompletions(await getOrCreateProfile(fbUser));
       setProfile(loadedProfile);
+      publishToOutbox(loadedProfile);
       saveProfile(loadedProfile);
     } finally {
       setIsLoadingProfile(false);
@@ -327,7 +355,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const next = applyItems(prev, [
         { id: "local", date: getLocalToday(now), duaId: 0, xp: amount, at: now.getTime() },
       ]);
-      saveProfile(next);
+      if (!next.provisional) saveProfile(next);
+      publishToOutbox(next);
       return next;
     });
   }, []);
@@ -336,7 +365,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile((prev) => {
       if (!prev) return prev;
       const next = applyItems(prev, items);
-      saveProfile(next);
+      if (!next.provisional) saveProfile(next);
+      publishToOutbox(next);
       return next;
     });
   }, []);

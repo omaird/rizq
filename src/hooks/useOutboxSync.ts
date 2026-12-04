@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { flush, reconcileOnStart } from "@/lib/outbox";
+import { flush, reconcileOnStart, scheduleFlush } from "@/lib/outbox";
+import { isPaused } from "@/lib/quotaGuard";
 import { lastSevenDays, useWeekActivity } from "@/hooks/useWeekActivity";
 
 /**
@@ -12,9 +13,10 @@ import { lastSevenDays, useWeekActivity } from "@/hooks/useWeekActivity";
  * sends arrived), so the first send waits for that query to succeed.
  */
 export function useOutboxSync() {
-  const { user, profile, applyCompletions } = useAuth();
+  const { user, profile, applyCompletions, refreshProfile } = useAuth();
   const uid = user?.id ?? null;
-  const hasProfile = !!profile && profile.userId === uid;
+  const hasProfile = !!profile && profile.userId === uid && !profile.provisional;
+  const provisional = !!profile?.provisional;
   const week = useWeekActivity();
   const startedFor = useRef<string | null>(null);
 
@@ -23,8 +25,19 @@ export function useOutboxSync() {
     startedFor.current = uid;
     const resend = reconcileOnStart(uid, week.data, lastSevenDays());
     if (resend.length > 0) applyCompletions(resend);
-    void flush(uid);
+    // A moment later, so the profile with the resent items is the one written.
+    scheduleFlush(uid, 500);
   }, [uid, hasProfile, week.isSuccess, week.data, applyCompletions]);
+
+  // A provisional profile (made on the device while the quota was used up)
+  // is replaced by a real read once the pause is over.
+  useEffect(() => {
+    if (!provisional) return;
+    const id = setInterval(() => {
+      if (!isPaused()) void refreshProfile();
+    }, 60 * 1000);
+    return () => clearInterval(id);
+  }, [provisional, refreshProfile]);
 
   useEffect(() => {
     if (!uid) return;

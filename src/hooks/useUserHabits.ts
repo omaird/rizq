@@ -4,6 +4,7 @@ import { useDuas } from "./useDuas";
 import { useJourneysWithDuas } from "./useJourneys";
 import { useUserProgress } from "./useActivity";
 import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "@/hooks/use-toast";
 import { getLocalToday } from "@/lib/streak";
 import { emptyRoutine, loadRoutine, saveRoutine, type Routine } from "@/lib/routines";
 import type {
@@ -37,6 +38,7 @@ export function useUserHabits() {
     queryFn: () => loadRoutine(uid as string),
     enabled: !!uid,
     staleTime: Infinity,
+    retry: false,
   });
   const routine: Routine = routineQuery.data ?? emptyRoutine();
 
@@ -59,7 +61,16 @@ export function useUserHabits() {
     (fn: (prev: Routine) => Routine) => {
       if (!uid) return;
       const key = routineQueryKey(uid);
-      const prev = queryClient.getQueryData<Routine>(key) ?? emptyRoutine();
+      const prev = queryClient.getQueryData<Routine>(key);
+      if (!prev) {
+        // Not loaded yet (or unavailable): a whole-doc write now would wipe
+        // the routine saved on another device.
+        toast({
+          title: "Your routine is still loading",
+          description: "Please try again in a moment.",
+        });
+        return;
+      }
       const next = fn(prev);
       if (next === prev) return;
       queryClient.setQueryData(key, next);

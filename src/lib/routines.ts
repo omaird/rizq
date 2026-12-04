@@ -146,7 +146,12 @@ async function pushRoutine(uid: string, routine: Routine): Promise<void> {
  */
 export async function loadRoutine(uid: string): Promise<Routine> {
   const cached = readCache(uid);
-  if (isPaused()) return cached?.routine ?? emptyRoutine();
+  // With no copy on the device, fail instead of returning an empty routine:
+  // an empty "success" would let the next change overwrite the real doc.
+  if (isPaused()) {
+    if (cached) return cached.routine;
+    throw new Error("Routine not available while the cloud is paused.");
+  }
   try {
     const snap = await getDoc(doc(getDb(), "user_routines", uid));
     if (cached?.dirty) {
@@ -188,7 +193,8 @@ export async function loadRoutine(uid: string): Promise<Routine> {
   } catch (error) {
     noteCloudError(error);
     console.warn("Could not load routines from the cloud; using this device's copy.", error);
-    return cached?.routine ?? emptyRoutine();
+    if (cached) return cached.routine;
+    throw error;
   }
 }
 
