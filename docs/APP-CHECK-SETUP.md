@@ -12,9 +12,22 @@ The code is already in the apps, **switched off**:
 | Web | `VITE_APPCHECK_SITE_KEY` in the build environment | empty or missing (and always off with the emulators) |
 | iOS | `RIZQAppCheckEnabled` in the app's Info.plist (`RIZQ-iOS/project.yml`) | `NO` (and always off with `USE_FIREBASE_EMULATOR=true`) |
 
-Nothing changes for users until you finish the steps below. Do them in order.
-**Do not turn on enforcement until step 6.** Enforcement locks out every app
-build that does not send App Check tokens.
+## Status (2026-12-04)
+
+| Step | Status |
+|---|---|
+| 1. Web key (Fraud Defense, formerly reCAPTCHA Enterprise) | Done by the owner. Site key is in the main checkout's `.env.local` as `VITE_APPCHECK_SITE_KEY` |
+| 2. Apps registered in App Check | Done: web with Fraud Defense, iOS with App Attest (Team ID 5SA6M6679W) |
+| 3. Debug tokens | Owner: add when needed |
+| 4. Switch on in the apps | Web: set `VITE_APPCHECK_SITE_KEY` in the production build environment. iOS: `RIZQAppCheckEnabled` is now YES and the App Attest entitlement is added (development for Debug, production for Release). **Still to do: regenerate the `match` profiles (step 4.2) before the next release archive** |
+| 5. Watch metrics | To do, after release |
+| 6. Enforcement | OFF. Do not turn on before step 5 |
+
+The web code uses `ReCaptchaEnterpriseProvider` (the classic reCAPTCHA v3
+provider is deprecated by Firebase). No secret key is used on the client.
+
+Do the remaining steps in order. **Do not turn on enforcement until step 6.**
+Enforcement locks out every app build that does not send App Check tokens.
 
 ## Before you start: one decision
 
@@ -112,5 +125,5 @@ To undo: same screen → **Unenforce**. It takes effect within minutes.
 - Did not create any key, register any app, or change anything in the
   Firebase, Google Cloud or Apple consoles.
 - Did not turn on enforcement.
-- Did not add the App Attest entitlement (it needs the portal capability and new
-  `match` profiles first, or the release build breaks).
+- Added the App Attest entitlement in code, but did not regenerate the
+  `match` profiles; that needs the owner's Apple account.
