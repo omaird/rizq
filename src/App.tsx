@@ -9,6 +9,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { AdminRoute } from "@/components/AdminRoute";
 import { WelcomeModal } from "@/components/WelcomeModal";
 import { Loader2 } from "lucide-react";
+import { useContentSync } from "@/hooks/useContentSync";
 import HomePage from "./pages/HomePage";
 import LandingPage from "./pages/LandingPage";
 import LibraryPage from "./pages/LibraryPage";
@@ -33,7 +34,20 @@ import CategoriesManagerPage from "./pages/admin/CategoriesManagerPage";
 import CollectionsManagerPage from "./pages/admin/CollectionsManagerPage";
 import UsersManagerPage from "./pages/admin/UsersManagerPage";
 
-const queryClient = new QueryClient();
+// Content never goes stale on its own (content queries set staleTime: Infinity
+// and are refreshed by useContentSync). Nothing refetches on focus: every
+// refetch is a Firestore read against the free daily quota.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,
+      gcTime: 60 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      retry: 1,
+    },
+  },
+});
 
 // Key for localStorage to track if welcome modal has been shown
 const WELCOME_SHOWN_KEY = "rizq_welcome_shown";
@@ -103,9 +117,16 @@ function RootRoute() {
   return <LandingPage />;
 }
 
+function CloudSync() {
+  const { isAuthenticated } = useAuth();
+  useContentSync(isAuthenticated);
+  return null;
+}
+
 function AppRoutes() {
   return (
     <>
+      <CloudSync />
       <WelcomeModalWrapper />
       <Routes>
         {/* Public routes */}
