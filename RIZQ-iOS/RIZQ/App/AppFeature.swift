@@ -32,6 +32,8 @@ struct AppFeature {
     var showSyncNotice: Bool = false
     /// Last time a flush asked Home to re-read a provisional profile.
     var profileReloadRequestedAt: Date?
+    /// True while a "send at most 5 minutes after the first completion" timer runs.
+    var flushMaxWaitArmed = false
   }
 
   enum Tab: String, CaseIterable, Identifiable {
@@ -93,8 +95,16 @@ struct AppFeature {
 
   private enum CancelID {
     case flushDebounce
+    case flushMaxWait
     case syncStatusTimer
   }
+
+  /// A batch goes 60 s after the last completion, and at most 5 minutes after
+  /// the first waiting one (and when the app goes to the background). A whole
+  /// practice session then costs one batch: 7 writes for 5 duas, not 3 each.
+  static let flushDebounce: Duration = .seconds(60)
+  static let flushMaxWait: Duration = .seconds(300)
+  static let syncNoticeAfter: Duration = .seconds(361)
 
   @Dependency(\.continuousClock) var clock
   @Dependency(\.date.now) var now
@@ -204,6 +214,7 @@ struct AppFeature {
         state.adkhar = adkhar
         return .merge(
           .cancel(id: CancelID.flushDebounce),
+          .cancel(id: CancelID.flushMaxWait),
           .cancel(id: CancelID.syncStatusTimer),
           .run { [sync] _ in await sync.stopRoutines() }
         )
@@ -235,21 +246,32 @@ struct AppFeature {
 
       case let .completionRecorded(result):
         guard result.xpAwarded > 0 else { return .none }
-        return .merge(
+        var effects: [Effect<Action>] = [
           .send(.home(.completionRecorded(result))),
-          // Flush 3 s after the last completion (one batch for a burst).
+          // Flush 60 s after the last completion (one batch per session).
           .run { [clock] send in
-            try await clock.sleep(for: .seconds(3))
+            try await clock.sleep(for: Self.flushDebounce)
             await send(.flushNow)
           }
           .cancellable(id: CancelID.flushDebounce, cancelInFlight: true),
-          // If it still waits after a minute, show the notice.
+          // If it still waits after the max wait, show the notice.
           .run { [clock] send in
-            try await clock.sleep(for: .seconds(61))
+            try await clock.sleep(for: Self.syncNoticeAfter)
             await send(.checkSyncStatus)
           }
-          .cancellable(id: CancelID.syncStatusTimer, cancelInFlight: true)
-        )
+          .cancellable(id: CancelID.syncStatusTimer, cancelInFlight: true),
+        ]
+        if !state.flushMaxWaitArmed {
+          state.flushMaxWaitArmed = true
+          effects.append(
+            .run { [clock] send in
+              try await clock.sleep(for: Self.flushMaxWait)
+              await send(.flushNow)
+            }
+            .cancellable(id: CancelID.flushMaxWait, cancelInFlight: true)
+          )
+        }
+        return .merge(effects)
 
       case .flushNow:
         guard let userId = state.currentUserId else { return .none }
@@ -260,6 +282,7 @@ struct AppFeature {
         }
 
       case let .flushFinished(result):
+        state.flushMaxWaitArmed = false
         appLogger.debug("Flush finished: \(String(describing: result), privacy: .public)")
         if result == .waitingForProfile {
           // The profile was made on the device (first read refused). Ask Home

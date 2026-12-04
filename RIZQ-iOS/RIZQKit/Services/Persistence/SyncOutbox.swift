@@ -93,11 +93,12 @@ public struct SyncStatus: Equatable, Sendable {
   public static let clear = SyncStatus(pendingCount: 0, oldestPendingAt: nil, paused: false, blocked: false)
 
   /// The notice shows when the cloud is paused or blocked, or when an item has
-  /// waited longer than a minute.
+  /// waited longer than 6 minutes (a batch is sent at most 5 minutes after the
+  /// first waiting completion; see `AppFeature`).
   public func needsNotice(now: Date) -> Bool {
     if paused || blocked { return true }
     guard let oldest = oldestPendingAt else { return false }
-    return Int64(now.timeIntervalSince1970 * 1000) - oldest > 60_000
+    return Int64(now.timeIntervalSince1970 * 1000) - oldest > 360_000
   }
 }
 

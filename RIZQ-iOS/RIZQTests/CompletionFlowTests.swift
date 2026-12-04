@@ -227,17 +227,27 @@ final class CompletionFlowTests: XCTestCase {
       profile: UserProfile(id: "user-1", userId: "user-1"),
       duaId: 1, date: "2026-12-03", xpAwarded: 10, alreadyDoneToday: false
     )
+    // 60 s after the last completion: one batch for both.
     await store.send(.completionRecorded(result))
-    await clock.advance(by: .seconds(2))
+    await clock.advance(by: .seconds(30))
     await store.send(.completionRecorded(result))
-    await clock.advance(by: .seconds(2))
+    await clock.advance(by: .seconds(59))
     XCTAssertEqual(flushes.value, 0)
     await clock.advance(by: .seconds(1))
     await store.receive(\.flushNow)
     await store.receive(\.flushFinished)
     XCTAssertEqual(flushes.value, 1)
 
-    // Sign-out cancels the pending status timer.
+    // A steady stream of completions still sends within 5 minutes of the first.
+    for _ in 0..<6 {
+      await store.send(.completionRecorded(result))
+      await clock.advance(by: .seconds(50))
+    }
+    await store.receive(\.flushNow)
+    await store.receive(\.flushFinished)
+    XCTAssertEqual(flushes.value, 2)
+
+    // Sign-out cancels the pending timers.
     await store.send(.settings(.signedOut))
   }
 }
