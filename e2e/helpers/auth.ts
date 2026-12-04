@@ -76,9 +76,11 @@ async function runSignInPopup(
   // emulator's session-local account picker has any cached entries.
   const addAccountButton = popup.locator('#add-account-button');
   const emailInput = popup.locator('#email-input:visible');
+  // 30s, not 5s: on a cold emulator the popup can take longer than 5s to
+  // render, and a short race skips the "Add new account" click.
   await Promise.race([
-    addAccountButton.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => null),
-    emailInput.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => null),
+    addAccountButton.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => null),
+    emailInput.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => null),
   ]);
   if (await addAccountButton.isVisible().catch(() => false)) {
     await addAccountButton.click();

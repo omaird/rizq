@@ -12,7 +12,7 @@ concurrency:
 jobs:
   web:
     name: Web (typecheck, lint, build, rules, e2e)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -94,6 +94,5 @@ jobs:
           xcodebuild \
             -scheme RIZQ \
             -destination 'generic/platform=iOS Simulator' \
-            -sdk iphonesimulator \
             -skipMacroValidation \
             build

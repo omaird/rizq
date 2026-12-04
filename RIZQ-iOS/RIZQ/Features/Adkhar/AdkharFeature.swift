@@ -325,7 +325,9 @@ struct AdkharFeature {
             streak: streak,
             currentXp: newTotalXp,
             xpToNextLevel: nextLevelXp,
-            level: newLevel
+            level: newLevel,
+            // A habit was completed just now, so today is the last active day.
+            lastActiveDay: StreakRule.dayString(from: Date())
           )
 
           // Persist completion to local storage (fast, offline-safe cache)
@@ -550,8 +552,16 @@ extension AdkharServiceClient: DependencyKey {
       },
 
       fetchStreak: { userId in
-        let profile = try await firestoreService.fetchUserProfile(userId: userId)
-        return profile?.streak ?? 0
+        // The streak to SHOW: 0 when the last active day is older than
+        // yesterday. Computed, not written (docs/DATA-CONTRACT.md).
+        guard let profile = try await firestoreService.fetchUserProfile(userId: userId) else {
+          return 0
+        }
+        return StreakRule.displayStreak(
+          stored: profile.streak,
+          lastActive: profile.lastActiveDate,
+          now: Date()
+        )
       },
 
       recordCompletion: { userId, duaId, xpEarned in

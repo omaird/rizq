@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useDuas } from "./useDuas";
 import { useJourneysWithDuas } from "./useJourneys";
+import { getLocalToday } from "@/lib/streak";
 import type {
   UserHabitsStorage,
   UserHabit,
@@ -12,7 +13,7 @@ import type {
 
 const HABITS_KEY = "rizq_user_habits";
 
-const getToday = () => new Date().toISOString().split("T")[0];
+const getToday = () => getLocalToday();
 
 const defaultStorage: UserHabitsStorage = {
   activeJourneyIds: [],

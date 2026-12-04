@@ -78,6 +78,28 @@ struct SettingsView: View {
       } message: {
         Text("This will reset your XP to 0, level to 1, and streak to 0. This action cannot be undone.")
       }
+      // Delete Account Alert
+      .alert("Delete Account?", isPresented: $store.showingDeleteAccountAlert) {
+        Button("Cancel", role: .cancel) {
+          store.send(.cancelDeleteAccount)
+        }
+        Button("Delete Account", role: .destructive) {
+          store.send(.confirmDeleteAccount)
+        }
+      } message: {
+        Text("This permanently deletes your account, your streak, your XP and your practice history. This action cannot be undone.")
+      }
+      // Sign In Again Alert (Firebase needs a recent sign-in to delete an account)
+      .alert("Please Sign In Again", isPresented: $store.showingReauthRequiredAlert) {
+        Button("Cancel", role: .cancel) {
+          store.send(.cancelReauth)
+        }
+        Button("Sign Out") {
+          store.send(.confirmReauthSignOut)
+        }
+      } message: {
+        Text("For your security, sign in again before you delete your account. Nothing was deleted. Sign out, sign in, then tap Delete Account again.")
+      }
     }
     .onAppear {
       store.send(.onAppear)
@@ -362,6 +384,14 @@ struct SettingsView: View {
         subtitle: "Reset XP, level, and streak to zero",
         isLoading: store.isResettingProgress,
         action: { store.send(.resetProgressTapped) }
+      )
+
+      SettingsRow.destructive(
+        icon: "person.crop.circle.badge.xmark",
+        title: "Delete Account",
+        subtitle: "Permanently delete your account and all data",
+        isLoading: store.isDeletingAccount,
+        action: { store.send(.deleteAccountTapped) }
       )
     }
   }

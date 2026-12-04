@@ -161,6 +161,9 @@ public enum RIZQAuthError: Error, Equatable, Sendable {
   case emailAlreadyExists
   case userNotFound
   case sessionExpired
+  /// Firebase refused a sensitive action (for example account deletion)
+  /// because the user signed in too long ago.
+  case requiresRecentLogin
   case networkError(String)
   case oauthCancelled
   case oauthFailed(String)
@@ -177,6 +180,8 @@ public enum RIZQAuthError: Error, Equatable, Sendable {
       return "No account found with this email"
     case .sessionExpired:
       return "Your session has expired. Please sign in again."
+    case .requiresRecentLogin:
+      return "For your security, please sign in again before you do this."
     case .networkError(let message):
       return "Network error: \(message)"
     case .oauthCancelled:

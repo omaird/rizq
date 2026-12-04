@@ -30,6 +30,7 @@ public final class WidgetDataManager: @unchecked Sendable {
     static let level = "widget_level"
     static let totalDuasCompleted = "widget_total_duas"
     static let lastUpdated = "widget_last_updated"
+    static let lastActiveDay = "widget_last_active_day"
   }
 
   private init() {}
@@ -44,7 +45,8 @@ public final class WidgetDataManager: @unchecked Sendable {
     streak: Int,
     currentXp: Int,
     xpToNextLevel: Int,
-    level: Int
+    level: Int,
+    lastActiveDay: String? = nil
   ) {
     guard let defaults = sharedDefaults else {
       logger.warning("Could not access App Group UserDefaults")
@@ -57,6 +59,9 @@ public final class WidgetDataManager: @unchecked Sendable {
     defaults.set(currentXp, forKey: Keys.currentXp)
     defaults.set(xpToNextLevel, forKey: Keys.xpToNextLevel)
     defaults.set(level, forKey: Keys.level)
+    if let lastActiveDay {
+      defaults.set(lastActiveDay, forKey: Keys.lastActiveDay)
+    }
     defaults.set(Date(), forKey: Keys.lastUpdated)
 
     // Synchronize to ensure data is written immediately
@@ -81,6 +86,18 @@ public final class WidgetDataManager: @unchecked Sendable {
 
   // MARK: - Read Methods (Called from widget)
 
+  /// The streak the widget should show. The widget can sit on the home screen
+  /// for days without the app being opened, so the saved number goes stale.
+  /// If the saved last active day is older than yesterday, show 0.
+  /// Data saved before this key existed is shown as it is.
+  private func shownStreak(_ defaults: UserDefaults) -> Int {
+    let stored = defaults.integer(forKey: Keys.streak)
+    guard let day = defaults.string(forKey: Keys.lastActiveDay),
+          let lastActive = StreakRule.date(fromDayString: day)
+    else { return stored }
+    return StreakRule.displayStreak(stored: stored, lastActive: lastActive, now: Date())
+  }
+
   /// Retrieves daily progress data for the widget
   public func getDailyProgressData() -> DailyProgressData {
     guard let defaults = sharedDefaults else {
@@ -90,7 +107,7 @@ public final class WidgetDataManager: @unchecked Sendable {
     return DailyProgressData(
       completedCount: defaults.integer(forKey: Keys.completedCount),
       totalCount: max(defaults.integer(forKey: Keys.totalCount), 1), // Avoid division by zero
-      streak: defaults.integer(forKey: Keys.streak),
+      streak: shownStreak(defaults),
       currentXp: defaults.integer(forKey: Keys.currentXp),
       xpToNextLevel: max(defaults.integer(forKey: Keys.xpToNextLevel), 100),
       level: max(defaults.integer(forKey: Keys.level), 1),
@@ -105,7 +122,7 @@ public final class WidgetDataManager: @unchecked Sendable {
     }
 
     return StreakData(
-      streak: defaults.integer(forKey: Keys.streak),
+      streak: shownStreak(defaults),
       bestStreak: defaults.integer(forKey: Keys.bestStreak),
       totalDuasCompleted: defaults.integer(forKey: Keys.totalDuasCompleted)
     )

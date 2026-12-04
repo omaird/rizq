@@ -92,7 +92,7 @@ public actor FirestoreService {
   }()
 
   private func dateString(from date: Date) -> String {
-    Self.dateFormatter.string(from: date)
+    StreakRule.dayString(from: date)
   }
 
   // MARK: - User Profile Operations
@@ -152,19 +152,14 @@ public actor FirestoreService {
     profile.totalXp += amount
     profile.level = calculateLevel(xp: profile.totalXp)
 
-    // Update streak if active today
-    let today = dateString(from: Date())
-    let lastActive = profile.lastActiveDate.map { dateString(from: $0) }
-
-    if lastActive != today {
-      let yesterday = dateString(from: Date().addingTimeInterval(-86400))
-      if lastActive == yesterday {
-        profile.streak += 1
-      } else if lastActive != today {
-        profile.streak = 1
-      }
-      profile.lastActiveDate = Date()
-    }
+    // Streak and last active day: one shared rule (StreakRule).
+    let now = Date()
+    profile.streak = StreakRule.nextStreak(
+      stored: profile.streak,
+      lastActive: profile.lastActiveDate,
+      now: now
+    )
+    profile.lastActiveDate = now
 
     return try await updateUserProfile(profile)
   }
@@ -346,7 +341,11 @@ public actor FirestoreService {
       streak: data["streak"] as? Int ?? 0,
       totalXp: data["totalXp"] as? Int ?? 0,
       level: data["level"] as? Int ?? 1,
-      lastActiveDate: (data["lastActiveDate"] as? Timestamp)?.dateValue(),
+      // Contract: a local-day string. Old iOS builds wrote a Timestamp.
+      lastActiveDate: StreakRule.lastActiveDate(
+        string: data["lastActiveDate"] as? String,
+        instant: (data["lastActiveDate"] as? Timestamp)?.dateValue()
+      ),
       isAdmin: data["isAdmin"] as? Bool ?? false,
       createdAt: (data["createdAt"] as? Timestamp)?.dateValue() ?? Date(),
       updatedAt: (data["updatedAt"] as? Timestamp)?.dateValue() ?? Date()
@@ -369,7 +368,8 @@ public actor FirestoreService {
     }
 
     if let lastActiveDate = profile.lastActiveDate {
-      doc["lastActiveDate"] = Timestamp(date: lastActiveDate)
+      // Contract (docs/DATA-CONTRACT.md): `yyyy-MM-dd`, the user's local day.
+      doc["lastActiveDate"] = StreakRule.dayString(from: lastActiveDate)
     }
 
     return doc

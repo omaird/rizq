@@ -6,6 +6,7 @@ import { JourneyPreview } from "@/components/journeys";
 import { useJourneyBySlugWithDuas } from "@/hooks/useJourneys";
 import { useUserHabits } from "@/hooks/useUserHabits";
 import { toast } from "sonner";
+import { DawnBackdrop } from "@/components/glass";
 
 export default function JourneyDetailPage() {
   const navigate = useNavigate();
@@ -57,8 +58,8 @@ export default function JourneyDetailPage() {
   if (!journey) {
     return (
       <div className="min-h-screen bg-background pb-20">
-        {/* Background pattern */}
-        <div className="fixed inset-0 islamic-pattern opacity-30 pointer-events-none" />
+        {/* Dawn light + star pattern */}
+        <DawnBackdrop />
 
         <motion.div
           className="relative mx-auto max-w-md px-4 pt-4"
@@ -104,8 +105,8 @@ export default function JourneyDetailPage() {
 
   return (
     <div className="min-h-screen bg-background pb-20">
-      {/* Background pattern */}
-      <div className="fixed inset-0 islamic-pattern opacity-30 pointer-events-none" />
+      {/* Dawn light + star pattern */}
+      <DawnBackdrop />
 
       {/* Gradient overlay at top */}
       <div className="fixed top-0 left-0 right-0 h-32 gradient-fade-down pointer-events-none z-10" />
