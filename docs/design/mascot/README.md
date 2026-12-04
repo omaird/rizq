@@ -26,14 +26,18 @@ Nothing in the app uses it yet. No PNG was replaced.
 
 ## See it move yourself
 
+Run this from the checkout that has this branch:
+
 ```bash
-npm run dev
+npx vite --config docs/design/mascot/tools/vite.preview.config.ts --port 8097 --strictPort
 ```
 
-Then open `http://localhost:8081/src/components/mascot/preview/index.html`.
+Then open `http://localhost:8097/src/components/mascot/preview/index.html`.
 Add `?sheet=1` for the pose sheet. This page is dev-only and is not in the production build.
 
-On iOS, open `RIZQ-iOS/RIZQ/Views/Components/Mascot/MascotPreviews.swift` in Xcode and use the previews.
+On iOS, watch `morning-warrior-ios.mp4`. The Xcode previews in
+`RIZQ-iOS/RIZQ/Views/Components/Mascot/MascotPreviews.swift` need the app to build, and on
+2026-12-03 it does not build on Xcode 27.2 (the pinned TCA 1.25.5 fails in its own code).
 
 ## How close is the redraw
 

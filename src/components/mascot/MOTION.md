@@ -184,13 +184,22 @@ Frames refer to `docs/design/mascot/contact-sheet-web-intro.png` (every 4th fram
 ### How changes are checked
 
 - Web type check, lint, build: `npx tsc --noEmit -p tsconfig.app.json`, `npm run lint`, `npm run build`. Root `npx tsc --noEmit` checks nothing here (`files: []`).
-- Preview: `npm run dev`, then open `http://localhost:8081/src/components/mascot/preview/index.html`. Add `?sheet=1` for the pose sheet. It is a separate HTML entry, so it is not in the production build.
-- In a git worktree that shares `node_modules`, use `npx vite --config docs/design/mascot/tools/vite.preview.config.ts --port 8097 --strictPort`.
+- Preview: `npx vite --config docs/design/mascot/tools/vite.preview.config.ts --port 8097 --strictPort`, then open `http://localhost:8097/src/components/mascot/preview/index.html`. Add `?sheet=1` for the pose sheet. It is a separate HTML entry, so it is not in the production build.
+- That config gives the dev server its own dependency cache. Plain `npm run dev` also serves the page, but in a git worktree that shares `node_modules` it loaded two copies of React.
 - Behaviour: `node docs/design/mascot/tools/check.mjs` (motion, reduced motion, off-screen pause, loop seam).
 - After any change to `mascotData.ts`: `node docs/design/mascot/tools/gen-swift-data.mjs`.
-- iOS: the `#Preview`s in `MascotPreviews.swift`. Offline frames: compile the Mascot Swift files with a small `@main` render file for macOS (`ImageRenderer`), as the skill's `demo/render.swift` does.
+- iOS: the `#Preview`s in `MascotPreviews.swift` (they need the app target to build, see the known problem below). Offline frames: compile the Mascot Swift files with a small `@main` render file for macOS (`ImageRenderer`), as the skill's `demo/render.swift` does.
 - Known problem on 2026-12-03, before this work: the iOS app does not build on Xcode 27.2. The pinned TCA 1.25.5 fails in its own code (`NavigationStack+Observation.swift:149`).
+
+### Upstream code and licence
+
+`Motion.swift` is a copy and `engine.ts` is a port of the engine in `rossark-motion-skill`, MIT License, Copyright (c) 2026 rossark0. Keep this notice with those two files. The mascot art, the poses and the scene are this project's own.
+
+### Cut from the plan for this proof
+
+The size tiers and the 30 fps cap for cards; the generic scene language (the scene is code plus data); the Vitest, XCTest and Playwright suites (there is `check.mjs` and a manual web and Swift number comparison instead); the three-quarter view; open mittens; the 5 x 3 pose sheet.
 
 ### Not seen on a real device yet
 
-- Everything. The web scene was seen in headless Chromium only. The iOS scene was rendered offline on macOS with `ImageRenderer` only: not in the simulator, not on a phone.
+- Everything. The web scene was seen in headless Chromium only.
+- iOS: only the pure `Canvas` was rendered, offline on macOS with `ImageRenderer`. `MascotSceneClock` (pause off screen, Reduce Motion, resume) has never run. No `#Preview`, no simulator, no phone.
