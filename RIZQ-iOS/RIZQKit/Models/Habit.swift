@@ -95,12 +95,15 @@ public struct CustomHabit: Codable, Identifiable, Equatable, Sendable {
   public let duaId: Int
   public let timeSlot: TimeSlot
   public let addedAt: Date
+  /// Order within the user's list (`user_routines.customHabits[].sortOrder`).
+  public let sortOrder: Int
 
-  public init(id: String, duaId: Int, timeSlot: TimeSlot, addedAt: Date = Date()) {
+  public init(id: String, duaId: Int, timeSlot: TimeSlot, addedAt: Date = Date(), sortOrder: Int = 0) {
     self.id = id
     self.duaId = duaId
     self.timeSlot = timeSlot
     self.addedAt = addedAt
+    self.sortOrder = sortOrder
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -108,6 +111,17 @@ public struct CustomHabit: Codable, Identifiable, Equatable, Sendable {
     case duaId = "dua_id"
     case timeSlot = "time_slot"
     case addedAt = "added_at"
+    case sortOrder = "sort_order"
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    duaId = try container.decode(Int.self, forKey: .duaId)
+    timeSlot = try container.decode(TimeSlot.self, forKey: .timeSlot)
+    addedAt = try container.decode(Date.self, forKey: .addedAt)
+    // Older local copies have no sort order.
+    sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
   }
 }
 
